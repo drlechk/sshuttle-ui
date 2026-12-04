@@ -2,6 +2,17 @@
 
 **[Download the latest desktop release for macOS, Linux or Windows](https://github.com/drlechk/sshuttle-ui/releases/latest)**
 
+## About this fork
+
+This repository is a fork of **Amoxine/sshuttle-ui**. The original project provides the desktop interface for sshuttle, including connection profiles, tray controls and automatic reconnection. This fork builds on that work to simplify installation and make the desktop client work with the SSH credentials people already use in their terminal. [Original project](https://github.com/Amoxine/sshuttle-ui)
+
+- **macOS installation and authentication.** The universal app bundles sshuttle, Python and sshpass. SSH runs as the signed-in user, so it uses that user's keys, SSH agent and known hosts. Only the firewall helper needs administrator privileges, and its prompts support smart-card PINs, including YubiKey PINs.
+- **Windows x64 installation.** The installer includes sshuttle, Python, OpenSSH, WinDivert and an offline WebView2 installer. One setup provides everything the client needs to run an IPv4 TCP tunnel and control it from the tray.
+- **Linux connection profiles.** Each profile can remember whether to start sshuttle with sudo, so reconnecting to a host uses the same privilege setting as the original connection.
+- **Desktop fixes.** The macOS window controls have their own space above the title, and traffic updates preserve the tray's Disconnect action. About shows the bundled sshuttle version so users can identify the engine when troubleshooting.
+- **Privacy.** This fork removed crash reporting, automatic update checks and third-party connectivity probes so that opening the client or viewing diagnostics does not contact those services.
+- **Downloads for each release.** CI publishes a universal macOS DMG, a Windows x64 installer and Linux DEB, RPM and AppImage packages for both x86-64 and ARM64. It checks that every package is present before publishing, so users can install the current version without compiling it. Linux packages use the system sshuttle installation.
+
 ### Tired of running plain `sshuttle` from a terminal?
 
 You know the routine:
