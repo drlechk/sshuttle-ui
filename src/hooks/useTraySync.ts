@@ -17,7 +17,6 @@ interface TrayStatePayload {
   activeProfileName: string | null;
   bytesIn: number | null;
   bytesOut: number | null;
-  latencyMs: number | null;
   profiles: TrayProfilePayload[];
 }
 
@@ -52,7 +51,6 @@ export function useTraySync(): void {
       activeProfileName,
       bytesIn: stats?.bytes_in ?? null,
       bytesOut: stats?.bytes_out ?? null,
-      latencyMs: stats?.latency_ms ?? null,
       profiles: profiles.map((p: Profile) => ({
         id: p.id,
         name: p.name,

@@ -17,14 +17,12 @@ import { DEFAULT_APP_SETTINGS } from "@/types";
 interface NetStats {
   bytes_in: number;
   bytes_out: number;
-  latency_ms: number | null;
 }
 
 export interface StatSample {
   /** Bytes/sec over the last sampler interval. */
   rate_in: number;
   rate_out: number;
-  latency_ms: number | null;
   timestamp: string;
 }
 
@@ -42,8 +40,6 @@ export interface ReconnectState {
   attempts: number;
   /** Profile id supervised, used when re-issuing start_by_profile. */
   profileId: string | null;
-  /** Whether the original connect was made with sudo. */
-  sudo: boolean;
   /** Wall-clock timestamp (ms) when the next attempt will be issued. */
   scheduledAt: number | null;
   /** Last status reported by the supervisor (for UI display). */
@@ -77,6 +73,7 @@ interface AppStore {
   /** Whether the user dismissed the orphans banner this session. */
   orphansDismissed: boolean;
   loadProfiles: () => Promise<void>;
+  setProfileSudo: (id: string, sudo: boolean) => Promise<void>;
   loadSettings: () => Promise<void>;
   saveSettings: (s: AppSettings) => Promise<void>;
   refreshConnection: () => Promise<void>;
@@ -84,7 +81,7 @@ interface AppStore {
   pushLiveLog: (line: LogLine) => void;
   clearLiveLogs: () => void;
   setLiveLogs: (lines: LogLine[]) => void;
-  armReconnect: (profileId: string, sudo: boolean) => void;
+  armReconnect: (profileId: string) => void;
   disarmReconnect: () => void;
   setReconnect: (patch: Partial<ReconnectState>) => void;
   setPaletteOpen: (open: boolean) => void;
@@ -122,7 +119,6 @@ const INITIAL_RECONNECT: ReconnectState = {
   supervised: false,
   attempts: 0,
   profileId: null,
-  sudo: false,
   scheduledAt: null,
   status: "idle",
   reason: null,
@@ -155,6 +151,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set({ profiles: list });
   },
 
+  setProfileSudo: async (id, sudo) => {
+    const saved = await profilesService.update(id, { sudo });
+    set((state) => ({
+      profiles: state.profiles.map((p) => p.id === id ? saved : p),
+    }));
+  },
+
   loadSettings: async () => {
     const s = await settingsService.load();
     set({ settings: s });
@@ -176,7 +179,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
         const sample: StatSample = {
           rate_in: e.bytes_in,
           rate_out: e.bytes_out,
-          latency_ms: e.latency_ms,
           timestamp: e.timestamp,
         };
         const next = [...state.statsHistory, sample];
@@ -187,7 +189,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
           stats: {
             bytes_in: e.bytes_in,
             bytes_out: e.bytes_out,
-            latency_ms: e.latency_ms,
           },
           statsHistory: next,
         };
@@ -242,13 +243,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
   clearLiveLogs: () => set({ liveLogs: [] }),
   setLiveLogs: (lines) => set({ liveLogs: lines }),
 
-  armReconnect: (profileId, sudo) =>
+  armReconnect: (profileId) =>
     set({
       reconnect: {
         ...INITIAL_RECONNECT,
         supervised: true,
         profileId,
-        sudo,
       },
     }),
 

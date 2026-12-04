@@ -6,6 +6,7 @@ import { unwrap } from "./tauri";
 // `ProfileUpdate` is a `Partial<>` so its fields are `T | undefined`.
 // They serialize identically — coerce undefined → null at the boundary.
 const toBindingsPatch = (patch: ProfileUpdate): BindingsProfileUpdate => ({
+  sudo: patch.sudo ?? null,
   name: patch.name ?? null,
   tags: patch.tags ?? null,
   favorite: patch.favorite ?? null,

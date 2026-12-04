@@ -1,19 +1,5 @@
-# Icons
+# Tunnelportal artwork
 
-This folder must contain the platform icons referenced in `tauri.conf.json`:
+The scalable app icon lives in `public/icon.svg`. The two SVGs in `src-tauri/icons/tray/` share a transparent canvas. The portal is the menu bar silhouette, and the green check marks a connected tunnel. On macOS the portal follows the menu bar appearance.
 
-- `32x32.png`
-- `128x128.png`
-- `128x128@2x.png`
-- `icon.png` (used by tray)
-- `icon.icns` (macOS)
-- `icon.ico` (Windows)
-
-You can generate them all from a single source SVG/PNG via:
-
-```bash
-npx @tauri-apps/cli icon path/to/source.png
-```
-
-A vector source is provided at `../../public/icon.svg`. Run the icon generator
-once before the first `npm run app:build`.
+Run `npm run icons` from the project root after editing the artwork. This regenerates the platform bundles, the macOS iconset up to 1024 × 1024, and the 72 × 72 menu bar layers used by the desktop app.

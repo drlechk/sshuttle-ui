@@ -58,12 +58,11 @@ That's what this is.
 - **Live status bar** with phase, active profile, and current throughput.
 - **Tray menu** with connect, disconnect, favorite quick-connect, stats, and profile state — actions run **synchronously from the menu handler** so they work even before the webview has booted.
 - **Auto-reconnect supervisor** with backoff + max-attempt cap, network-change and sleep/wake triggers, and a soft kill-switch overlay if the tunnel dies unexpectedly.
-- **Captive-portal hint** while connected (probe-based).
 
 ### Inspect
 - **Live logs** (virtualized) with level filtering and export.
-- **Throughput sparkline**, **public IP + geo card**, **connection-time heatmap** from local history.
-- **Diagnostics page** — environment report, default route, ping, DNS, history.
+- **Throughput sparkline** from local interface counters and **connection-time heatmap** from local history.
+- **Diagnostics page** — environment report, default route, network interfaces, and local history.
 
 ### Govern
 - **OS keychain** for SSH passwords and the optional saved sudo password (Keychain / Credential Manager / Secret Service).
@@ -144,7 +143,7 @@ npm run dev              # http://localhost:1420
 
 | Layer | Path | Responsibility |
 |---|---|---|
-| UI shell | `src/layout/AppShell.tsx` | Routing, global hooks (boot, theme, tray-sync, kill-switch, captive-portal, close-guard, reconnect supervisor). |
+| UI shell | `src/layout/AppShell.tsx` | Routing, global hooks (boot, theme, tray-sync, kill-switch, close-guard, reconnect supervisor). |
 | State | `src/store/appStore.ts` (Zustand) | Single source of truth for profiles, settings, connection, logs, stats, reconnect. |
 | Tauri commands | `src-tauri/src/commands/` | The narrow IPC surface: `connection`, `profiles`, `settings`, `logs`, `dns`, `ssh`, `system`, `sudo`, `network`, `preflight`, `ssh_import`, `window`, `diagnostics`. |
 | sshuttle engine | `src-tauri/src/sshuttle/` | `manager.rs` owns the child + reader tasks; `command.rs` builds argv; `sampler.rs` tracks throughput; `process_scanner.rs` detects orphans; `resolver.rs` finds the binary. |
@@ -169,7 +168,7 @@ RuntimeEvent ::= Phase | Log | Stats | NetworkChanged | OrphansDetected
 - **Single managed sshuttle process, not a pool** — multi-tunnel needs a broader rethink (per-tunnel tray entries, route conflict resolution); deferred to v2.
 - **Soft kill-switch overlay, not OS firewall rules** — true kill-switch requires per-OS firewall code (pf / nftables / WFP); deferred.
 - **Tray actions inline, not via the IPC event bus** — earlier versions emitted `tray:connect` and listened on the Rust side; that's flaky in Tauri 2 because of listener-attach timing. Menu handlers now spawn the work directly so a click *always* runs.
-- **No telemetry.** All data is local; the only outbound call is the optional `ipwho.is` lookup behind the public-IP card.
+- **Privacy.** The app keeps logs and diagnostics on your device. It does not send crash reports, check for updates, or contact third-party services to measure connectivity.
 
 ## Security model
 
@@ -180,7 +179,7 @@ This is a VPN-class tool — be explicit about trust.
 | **Privilege escalation** | When a profile needs elevation, the app prompts in-app, runs `sudo -S -v` to prime the sudo cache, then spawns `sshuttle` with `sudo -E -n`. We refuse to spawn if the cache isn't primed (avoids `fw: fatal: You must have root privileges`). | The saved sudo password (optional) lives in the OS keychain only and never appears in argv. macOS users can enable Touch ID for sudo via `pam_tid.so` — see in-app Settings ▸ Touch ID hint. |
 | **SSH passwords** | Stored per-profile in the OS keychain under key `profile-pwd-<id>`. Passed to `sshpass -e` via `SSHPASS` env var so they never touch argv or logs. | Requires `sshpass` for non-interactive password auth. Prefer agent or key auth where you can. |
 | **Process lifecycle** | App exit triggers `RunEvent::ExitRequested` which gracefully stops sshuttle (3s bound). On Unix, we also scan for and reap any orphaned privileged children (because `SIGKILL` on `sudo` does not propagate). | Force-kill panic button uses `TERM → KILL` and can elevate with the saved sudo password. |
-| **Network probes** | The optional public-IP card calls `https://ipwho.is/`. Nothing else leaves your machine. | Disable the card if you don't want the lookup. |
+| **Network checks** | Preflight uses the selected SSH profile. The DNS tool resolves the hostname you enter. | Opening the dashboard or diagnostics and exporting a support bundle use local data. |
 | **Local data** | SQLite DB (profiles, history, settings) at the platform data dir under `io.sshuttle.ui`. World-readable file mode by default; plain SQLite, no at-rest encryption — sensitive secrets are *not* in the DB. | Back up the data dir to migrate machines; reset by deleting it. The Diagnostics page shows the exact path. |
 | **CSP** | Strict CSP in `tauri.conf.json` — `default-src 'self' ipc:`; no remote scripts. | Inline styles allowed (Tailwind); inline scripts blocked. |
 
@@ -193,7 +192,6 @@ This is a VPN-class tool — be explicit about trust.
 | Sudo cache expired between dialog and spawn | We use `sudo -n` so it fails fast with a clear error rather than blocking on a phantom TTY. |
 | App SIGKILL'd by OS | Privileged sshuttle child is left as orphan → next launch, the `process_scanner` detects it and the dashboard banner offers *Force kill all*. |
 | User clicks the window close button | Window guard intercepts, asks once (*minimize to tray* vs *quit*), and remembers the choice. Tray Quit and ⌘Q always exit. |
-| Captive portal | While connected, periodic probe to `connectivitycheck.gstatic.com` raises a toast if a redirect is detected. |
 | Tunnel disconnects unexpectedly with kill-switch on | Soft kill-switch overlay covers the UI until the user reconnects or clears it. |
 
 ## Configuration & data
@@ -229,10 +227,10 @@ sshuttle-ui/
 │   │   ├── network/, dns/, ssh/, automation/
 │   │   ├── state.rs        # AppState (managed by Tauri)
 │   │   └── lib.rs          # Tauri builder, command registration, RunEvent loop
-│   ├── icons/              # Generated by `npx tauri icon public/icon.svg`
+│   ├── icons/              # App and menu bar icons generated by `npm run icons`
 │   └── tauri.conf.json
 ├── public/                 # Static assets + CHANGELOG.md
-├── docs/DISTRIBUTION.md    # CI, signing, updater wiring
+├── docs/DISTRIBUTION.md    # CI and release signing
 └── .github/workflows/      # ci.yml, semantic-release.yml, release.yml
 ```
 
@@ -274,13 +272,13 @@ npm run build && npx tauri build --target aarch64-apple-darwin
 
 Outputs land under `src-tauri/target/<target>/release/bundle/`.
 
-Regenerate icons after editing `public/icon.svg`:
+Regenerate icons after editing `public/icon.svg` or the menu bar artwork in `src-tauri/icons/tray/`.
 
 ```bash
-npx @tauri-apps/cli icon public/icon.svg
+npm run icons
 ```
 
-For signing, updater wiring, and CI release flow, see **[`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md)**.
+For signing and the CI release flow, see **[`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md)**.
 
 </details>
 
@@ -323,7 +321,6 @@ Details, signing, and manual overrides: **[`docs/DISTRIBUTION.md`](docs/DISTRIBU
 - Hard kill-switch via OS firewall rules (pf / nftables / WFP).
 - Multiple simultaneous tunnels with per-tunnel tray entries.
 - Per-app routing (split tunneling at the process level — Linux first, via cgroup/iptables).
-- Updater plugin enabled with per-publisher signing keys (scaffolding already in `docs/DISTRIBUTION.md`).
 - Profile sync via an optional self-hosted backend (encrypted, opt-in).
 
 **Explicitly out of scope**

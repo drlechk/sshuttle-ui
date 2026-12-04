@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { ConsentKeys } from "@/components/ConsentModal";
 import { PamTouchIdDialog } from "@/components/PamTouchIdDialog";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { TabPanel, Tabs } from "@/components/Tabs";
@@ -43,6 +42,7 @@ function parseHashTab(): TabId {
 }
 
 export function SettingsPage() {
+  const eulaAccepted = useAppStore((s) => s.eulaAccepted);
   const profiles = useAppStore((s) => s.profiles);
   const storeSettings = useAppStore((s) => s.settings);
   const saveSettings = useAppStore((s) => s.saveSettings);
@@ -70,13 +70,6 @@ export function SettingsPage() {
   const [replaceImportPath, setReplaceImportPath] = useState<string | null>(
     null,
   );
-  const [telemetryConsent, setTelemetryConsent] = useState(() => {
-    try {
-      return localStorage.getItem(ConsentKeys.sentry) === "true";
-    } catch {
-      return false;
-    }
-  });
   const [activeTab, setActiveTab] = useState<TabId>(() => parseHashTab());
 
   useEffect(() => {
@@ -302,23 +295,6 @@ export function SettingsPage() {
       ? `${p.config.username}@${p.config.host}`
       : p.config.host,
   }));
-
-  let eulaStored = false;
-  try {
-    eulaStored = localStorage.getItem(ConsentKeys.eula) === "true";
-  } catch {
-    eulaStored = false;
-  }
-
-  const onTelemetryToggle = (on: boolean) => {
-    try {
-      localStorage.setItem(ConsentKeys.sentry, on ? "true" : "false");
-    } catch {
-      /* ignore */
-    }
-    setTelemetryConsent(on);
-    toast.success("Telemetry preference saved. Restart the app to apply.");
-  };
 
   return (
     <div className="animate-fade-in space-y-8">
@@ -593,39 +569,22 @@ export function SettingsPage() {
         </TabPanel>
 
         <TabPanel id="privacy">
-          <div className="space-y-8">
-            <section className="card space-y-4">
-              <h2 className="text-sm font-semibold text-ink-200">Telemetry</h2>
-              <label className="flex items-center gap-2 text-sm text-ink-300">
-                <input
-                  type="checkbox"
-                  checked={telemetryConsent}
-                  onChange={(e) => onTelemetryToggle(e.target.checked)}
-                />
-                Send anonymized crash reports
-              </label>
-              <p className="text-xs text-ink-500">
-                Stored locally until restart; the app reads this flag on boot.
-              </p>
-            </section>
-
-            <section className="card space-y-4">
-              <h2 className="text-sm font-semibold text-ink-200">License</h2>
-              <p className="text-sm text-ink-400">
-                {eulaStored
-                  ? "Accepted on first run (MIT license shown at startup)."
-                  : "No acceptance recorded in local storage yet."}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Link to="/audit" className="btn-secondary inline-flex">
-                  View audit log
-                </Link>
-                <Link to="/about" className="btn-secondary inline-flex">
-                  About
-                </Link>
-              </div>
-            </section>
-          </div>
+          <section className="card space-y-4">
+            <h2 className="text-sm font-semibold text-ink-200">License</h2>
+            <p className="text-sm text-ink-400">
+              {eulaAccepted
+                ? "Accepted on first run (MIT license shown at startup)."
+                : "No acceptance recorded in local storage yet."}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Link to="/audit" className="btn-secondary inline-flex">
+                View audit log
+              </Link>
+              <Link to="/about" className="btn-secondary inline-flex">
+                About
+              </Link>
+            </div>
+          </section>
         </TabPanel>
 
         <TabPanel id="backup">

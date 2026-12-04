@@ -116,7 +116,7 @@ npm run app:build
 
 ## Signing secrets (optional)
 
-Installers build and upload **without** any secrets. Configure these only when you want **signed auto-update** bundles (`.sig` files):
+Installers build and upload **without** any secrets. Configure these only when you want release bundles with detached signatures (`.sig` files):
 
 | Secret | Purpose |
 | --- | --- |
@@ -128,17 +128,9 @@ When both signing keys are set, CI sets `createUpdaterArtifacts: true` and injec
 
 ---
 
-## Auto-updates (`tauri-plugin-updater`)
+## Installing updates
 
-The in-app updater is wired in Rust but **has no JSON config in the repo** until you enable signing. To turn on auto-updates later:
-
-1. Generate keys: `npm run tauri signer generate -w ~/.tauri/sshuttle-ui.key`
-2. Add GitHub secrets `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PUBLIC_KEY`, and optionally `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
-3. Add `plugins.updater` with `pubkey` and `endpoints` to `tauri.conf.json` (see Tauri docs)
-
-If you are **not** using signed updates yet, do **not** set `TAURI_SIGNING_PRIVATE_KEY` alone — a private key without a valid minisign public key used to break macOS/Linux/Windows release builds.
-
-See the [Tauri updater guide](https://v2.tauri.app/plugin/updater/).
+Download the installer for your platform from the project’s release page and install it manually. The desktop app does not contact a release server.
 
 ---
 

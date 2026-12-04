@@ -1,6 +1,7 @@
 export type SshAuth = "agent" | "key" | "password";
 
 export interface SshuttleConfig {
+  sudo: boolean;
   username: string;
   host: string;
   port: number | null;
@@ -44,6 +45,7 @@ export interface NewProfile {
 }
 
 export type ProfileUpdate = Partial<Omit<NewProfile, "config">> & {
+  sudo?: boolean;
   config?: SshuttleConfig;
   sort_order?: number;
 };
@@ -103,7 +105,6 @@ export type RuntimeEvent =
       type: "stats";
       bytes_in: number;
       bytes_out: number;
-      latency_ms: number | null;
       timestamp: string;
     }
   | {
@@ -159,14 +160,6 @@ export interface DailyTotal {
   seconds: number;
 }
 
-export interface PublicIpInfo {
-  ip: string | null;
-  country: string | null;
-  city: string | null;
-  isp: string | null;
-  error: string | null;
-}
-
 export interface PreflightReport {
   profileId: string;
   sshuttlePath: string | null;
@@ -211,13 +204,6 @@ export interface RouteSample {
   captured_at: string;
 }
 
-export interface PingResult {
-  host: string;
-  success: boolean;
-  elapsed_ms: number;
-  output: string;
-}
-
 export interface DnsDiagnostics {
   host: string;
   addresses: string[];
@@ -235,12 +221,11 @@ export interface EnvironmentReport {
 
 export interface DiagnosticsBundle {
   default_route: RouteSample | null;
-  ping_8888: PingResult | null;
-  ping_cloudflare: PingResult | null;
   recent_history_count: number;
 }
 
 export const DEFAULT_CONFIG: SshuttleConfig = {
+  sudo: false,
   username: "",
   host: "",
   port: null,

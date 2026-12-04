@@ -4,11 +4,11 @@ use chrono::Utc;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
+use crate::commands::about::{self, AppVersionInfo};
 use crate::commands::diagnostics::DiagnosticsBundle;
 use crate::commands::system::EnvironmentReport;
-use crate::commands::update::{self, AppVersionInfo};
 use crate::error::AppResult;
-use crate::network::{ping_host, sample_default_route};
+use crate::network::sample_default_route;
 use crate::sshuttle::manager::LogLine;
 use crate::state::AppState;
 use crate::storage::history::HistoryRepo;
@@ -61,7 +61,7 @@ pub async fn generate_support_bundle(
     state: State<'_, Arc<AppState>>,
     app: AppHandle,
 ) -> AppResult<SupportBundle> {
-    let version = update::build_app_version_info(&app)?;
+    let version = about::build_app_version_info(&app)?;
     let environment = build_environment_report(state.inner());
     let recent_log_lines = state.sshuttle.logs(500);
 
@@ -70,13 +70,9 @@ pub async fn generate_support_bundle(
 
     let diagnostics = {
         let default_route = sample_default_route().ok();
-        let ping_8888 = ping_host("8.8.8.8").ok();
-        let ping_cloudflare = ping_host("1.1.1.1").ok();
         match HistoryRepo::new(&state.db).list(50) {
             Ok(entries) => Some(DiagnosticsBundle {
                 default_route,
-                ping_8888,
-                ping_cloudflare,
                 recent_history_count: entries.len(),
             }),
             Err(_) => None,

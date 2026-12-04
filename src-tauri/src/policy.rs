@@ -9,7 +9,6 @@ pub struct PolicyOverrides {
     pub force_default_profile_id: Option<String>,
     pub lock_theme: Option<String>,
     pub disable_profile_editing: Option<bool>,
-    pub disable_telemetry: Option<bool>,
     pub allowed_subnets_regex: Option<String>,
     pub source_path: Option<String>,
 }
@@ -121,15 +120,6 @@ fn try_load_windows() -> Option<PolicyOverrides> {
     } else if let Ok(s) = key.get_value::<String, _>("disableProfileEditing") {
         if let Some(b) = parse_bool_string(&s) {
             policy.disable_profile_editing = Some(b);
-            any = true;
-        }
-    }
-    if let Ok(n) = key.get_value::<u32, _>("disableTelemetry") {
-        policy.disable_telemetry = Some(n != 0);
-        any = true;
-    } else if let Ok(s) = key.get_value::<String, _>("disableTelemetry") {
-        if let Some(b) = parse_bool_string(&s) {
-            policy.disable_telemetry = Some(b);
             any = true;
         }
     }

@@ -19,6 +19,9 @@ pub struct SpawnContext {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SshuttleConfig {
+    /// Launch the local sshuttle process with sudo for this profile.
+    #[serde(default)]
+    pub sudo: bool,
     /// SSH endpoint user (defaults to current user if empty)
     #[serde(default)]
     pub username: String,
@@ -94,6 +97,7 @@ fn default_true() -> bool {
 impl Default for SshuttleConfig {
     fn default() -> Self {
         Self {
+            sudo: false,
             username: String::new(),
             host: String::new(),
             port: None,
@@ -312,7 +316,7 @@ impl SshuttleConfig {
     /// user understands the wrapping that will happen at runtime — the
     /// actual password is read from `SSHPASS` (set on the child process)
     /// and never appears in this string.
-    pub fn preview_command(&self) -> String {
+    pub fn preview_command(&self, sudo: bool) -> String {
         let ctx = if matches!(self.auth, SshAuth::Password) {
             SpawnContext {
                 sshpass_bin: Some(PathBuf::from("sshpass")),
@@ -320,7 +324,11 @@ impl SshuttleConfig {
         } else {
             SpawnContext::default()
         };
-        let mut s = String::from("sshuttle");
+        let mut s = String::from(if sudo {
+            "sudo -E -n sshuttle"
+        } else {
+            "sshuttle"
+        });
         for a in self.build_args_with(&ctx) {
             s.push(' ');
             s.push_str(&shell_quote(&a));

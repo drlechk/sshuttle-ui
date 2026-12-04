@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { toastError } from "@/utils/toastError";
 
 export function DnsPage() {
-  const [host, setHost] = useState("example.com");
+  const [host, setHost] = useState("");
   const [loading, setLoading] = useState(false);
   const [flushMsg, setFlushMsg] = useState<string | null>(null);
   const [flushConfirmOpen, setFlushConfirmOpen] = useState(false);
@@ -16,9 +16,10 @@ export function DnsPage() {
   > | null>(null);
 
   const resolve = async () => {
+    if (!host.trim()) return;
     setLoading(true);
     try {
-      const r = await systemService.dnsResolve(host.trim() || "example.com");
+      const r = await systemService.dnsResolve(host.trim());
       setResult(r);
     } catch (e) {
       toastError(e);
@@ -67,7 +68,7 @@ export function DnsPage() {
           <button
             type="button"
             className="btn-primary"
-            disabled={loading}
+            disabled={loading || !host.trim()}
             onClick={() => void resolve()}
           >
             Resolve

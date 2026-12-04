@@ -32,6 +32,9 @@ fn profile_update_fields(patch: &ProfileUpdate) -> Vec<&'static str> {
     if patch.config.is_some() {
         v.push("config");
     }
+    if patch.sudo.is_some() {
+        v.push("sudo");
+    }
     v
 }
 

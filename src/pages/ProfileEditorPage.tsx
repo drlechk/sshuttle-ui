@@ -12,18 +12,15 @@ export function ProfileEditorPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const loadProfiles = useAppStore((s) => s.loadProfiles);
-  const [loading, setLoading] = useState(!!id);
   const [initial, setInitial] = useState<Awaited<
     ReturnType<typeof profilesService.get>
   > | null>(null);
 
   const isNew = !id;
+  const profile = initial?.id === id ? initial : null;
 
   useEffect(() => {
-    if (!id) {
-      setLoading(false);
-      return;
-    }
+    if (!id) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -34,8 +31,6 @@ export function ProfileEditorPage() {
       } catch (e) {
         toastError(e);
         navigate("/profiles");
-      } finally {
-        if (!cancelled) setLoading(false);
       }
     })();
     return () => {
@@ -55,7 +50,7 @@ export function ProfileEditorPage() {
     navigate("/profiles");
   };
 
-  if (loading) {
+  if (id && !profile) {
     return (
       <div className="animate-fade-in py-20 text-center text-ink-500">
         Loading profile…
@@ -73,7 +68,7 @@ export function ProfileEditorPage() {
           ← Profiles
         </Link>
         <h1 className="mt-4 text-2xl font-semibold tracking-tight text-ink-100 light:text-ink-900">
-          {isNew ? "New profile" : `Edit ${initial?.name ?? "profile"}`}
+          {isNew ? "New profile" : `Edit ${profile?.name ?? "profile"}`}
         </h1>
         <p className="mt-1 text-sm text-ink-400">
           All fields map to sshuttle/SSH flags — preview updates as you type.
@@ -81,8 +76,9 @@ export function ProfileEditorPage() {
       </header>
 
       <ProfileForm
+        key={id ?? "new"}
         mode={isNew ? "create" : "edit"}
-        initial={initial}
+        initial={profile}
         onSubmit={submit}
         onCancel={() => navigate("/profiles")}
       />

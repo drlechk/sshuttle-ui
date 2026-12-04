@@ -1,0 +1,33 @@
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const icons = join(root, "src-tauri", "icons");
+const scratch = mkdtempSync(join(tmpdir(), "sshuttle-icons-"));
+const render = (source, ...args) =>
+  execFileSync(process.execPath, ["node_modules/@tauri-apps/cli/tauri.js", "icon", source, ...args], {
+    cwd: root,
+    stdio: "inherit",
+  });
+
+try {
+  render("public/icon.svg", "--output", icons, "--ios-color", "#004449");
+  const sizes = [16, 32, 64, 128, 256, 512, 1024];
+  render("public/icon.svg", "--output", scratch, ...sizes.flatMap((size) => ["--png", String(size)]));
+  for (const size of [16, 32, 128, 256, 512, 1024]) {
+    for (const scale of size === 1024 ? [1] : [1, 2]) {
+      const suffix = scale === 2 ? "@2x" : "";
+      copyFileSync(join(scratch, `${size * scale}x${size * scale}.png`),
+        join(icons, "AppIcon.iconset", `icon_${size}x${size}${suffix}.png`));
+    }
+  }
+  for (const name of ["portal", "badge"]) {
+    render(join(icons, "tray", name + ".svg"), "--output", scratch, "--png", "72");
+    copyFileSync(join(scratch, "72x72.png"), join(icons, "tray", name + ".png"));
+  }
+} finally {
+  rmSync(scratch, { recursive: true, force: true });
+}

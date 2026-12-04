@@ -1,5 +1,4 @@
 use serde::{Deserialize, Serialize};
-use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
@@ -29,9 +28,6 @@ pub struct TrayState {
     pub bytes_in: Option<u64>,
     #[serde(default)]
     pub bytes_out: Option<u64>,
-    /// Probe latency in milliseconds.
-    #[serde(default)]
-    pub latency_ms: Option<u32>,
     /// Profile list to render. Frontend filters favorites if it wants;
     /// we cap the count below.
     #[serde(default)]
@@ -53,6 +49,8 @@ pub fn install_tray(app: &AppHandle) -> AppResult<()> {
     let menu = build_menu(app, &TrayState::default())?;
 
     let _tray = TrayIconBuilder::with_id(TRAY_ID)
+        .icon(icon_overlay::default_icon()?)
+        .icon_as_template(true)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
@@ -128,21 +126,7 @@ pub fn apply_state(app: &AppHandle, state: &TrayState) -> AppResult<()> {
     // Tooltip on hover summarises the live status (cheap, always-visible).
     tray.set_tooltip(Some(&format_tooltip(state)))?;
 
-    // Swap icon variant: green-checked when connected, default otherwise.
-    let bytes = if state.phase == "connected" {
-        icon_overlay::connected_icon_png()
-    } else {
-        icon_overlay::default_icon_png()
-    };
-    let img = Image::from_bytes(bytes)?;
-    tray.set_icon(Some(img))?;
-    // The connected variant carries colour we don't want macOS to tint
-    // away; the default variant is monochrome and benefits from
-    // template-mode auto-tinting.
-    #[cfg(target_os = "macos")]
-    tray.set_icon_as_template(state.phase != "connected")?;
-
-    Ok(())
+    icon_overlay::set_connected(&tray, state.phase == "connected")
 }
 
 fn build_menu(app: &AppHandle, state: &TrayState) -> AppResult<Menu<tauri::Wry>> {
@@ -275,17 +259,13 @@ fn format_stats(state: &TrayState) -> String {
         .bytes_out
         .map(format_rate)
         .unwrap_or_else(|| "—".into());
-    let lat = state
-        .latency_ms
-        .map(|ms| format!("{ms} ms"))
-        .unwrap_or_else(|| "—".into());
-    format!("   ↓ {down}    ↑ {up}    {lat}")
+    format!("   ↓ {down}    ↑ {up}")
 }
 
 fn format_tooltip(state: &TrayState) -> String {
     if state.phase == "connected" {
         format!(
-            "sshuttle UI · {}\n↓ {}  ↑ {}  {}",
+            "sshuttle UI · {}\n↓ {}  ↑ {}",
             state.active_profile_name.as_deref().unwrap_or("connected"),
             state
                 .bytes_in
@@ -294,10 +274,6 @@ fn format_tooltip(state: &TrayState) -> String {
             state
                 .bytes_out
                 .map(format_rate)
-                .unwrap_or_else(|| "—".into()),
-            state
-                .latency_ms
-                .map(|ms| format!("{ms} ms"))
                 .unwrap_or_else(|| "—".into()),
         )
     } else {

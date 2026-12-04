@@ -10,7 +10,6 @@ function policyHasOverrides(p: PolicyOverrides): boolean {
     p.forceDefaultProfileId != null ||
     p.lockTheme != null ||
     p.disableProfileEditing != null ||
-    p.disableTelemetry != null ||
     p.allowedSubnetsRegex != null ||
     (p.sourcePath != null && p.sourcePath.length > 0)
   );

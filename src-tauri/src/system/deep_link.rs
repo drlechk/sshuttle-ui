@@ -35,13 +35,11 @@ pub enum DeepLinkAction {
     Show,
     /// Disconnect the active tunnel.
     Disconnect,
-    /// Connect using the given profile. `sudo` is true when the
-    /// caller asks the elevated path (otherwise the frontend
-    /// decides based on the profile's settings).
+    /// Connect using the profile's saved mode unless the URL overrides it.
     Connect {
         profile_id: String,
         #[serde(default)]
-        sudo: bool,
+        sudo: Option<bool>,
     },
     /// Open the profile editor for the given profile id.
     Edit { profile_id: String },
@@ -81,16 +79,13 @@ pub fn parse(url: &str) -> DeepLinkAction {
     let arg = parts.next().unwrap_or("");
     let extra = parts.next();
 
-    let sudo = query
-        .map(|q| {
-            q.split('&').any(|kv| {
-                let mut it = kv.splitn(2, '=');
-                let key = it.next().unwrap_or("");
-                let value = it.next().unwrap_or("");
-                key.eq_ignore_ascii_case("sudo") && matches!(value, "1" | "true" | "yes" | "on")
-            })
+    let sudo = query.and_then(|q| {
+        q.split('&').find_map(|kv| {
+            let (key, value) = kv.split_once('=').unwrap_or((kv, ""));
+            key.eq_ignore_ascii_case("sudo")
+                .then_some(matches!(value, "1" | "true" | "yes" | "on"))
         })
-        .unwrap_or(false);
+    });
 
     match host.as_str() {
         "show" | "open" => DeepLinkAction::Show,
@@ -168,7 +163,7 @@ mod tests {
         match url("sshuttle-ui://connect/abc?sudo=true") {
             DeepLinkAction::Connect { profile_id, sudo } => {
                 assert_eq!(profile_id, "abc");
-                assert!(sudo);
+                assert_eq!(sudo, Some(true));
             }
             other => panic!("unexpected: {other:?}"),
         }
@@ -179,7 +174,7 @@ mod tests {
         match url("sshuttle-ui://connect/abc") {
             DeepLinkAction::Connect { profile_id, sudo } => {
                 assert_eq!(profile_id, "abc");
-                assert!(!sudo);
+                assert_eq!(sudo, None);
             }
             other => panic!("unexpected: {other:?}"),
         }
@@ -191,6 +186,17 @@ mod tests {
             DeepLinkAction::Edit { profile_id } => assert_eq!(profile_id, "p123"),
             other => panic!("unexpected: {other:?}"),
         }
+    }
+
+    #[test]
+    fn explicit_false_overrides_the_profile_default() {
+        assert!(matches!(
+            url("sshuttle-ui://connect/abc?sudo=false"),
+            DeepLinkAction::Connect {
+                sudo: Some(false),
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -222,7 +228,7 @@ mod tests {
         match url("sshuttle-ui://connect/abc?sudo=true&unknown=1#frag") {
             DeepLinkAction::Connect { profile_id, sudo } => {
                 assert_eq!(profile_id, "abc");
-                assert!(sudo);
+                assert_eq!(sudo, Some(true));
             }
             other => panic!("unexpected: {other:?}"),
         }

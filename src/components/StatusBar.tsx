@@ -33,11 +33,6 @@ export function StatusBar() {
           <Activity className="size-3 rotate-180 text-sky-400" />
           ↑ {stats ? `${formatBytes(stats.bytes_out)}/s` : "—"}
         </span>
-        {stats?.latency_ms != null && (
-          <span className="text-ink-500">
-            RTT {Math.round(stats.latency_ms)} ms
-          </span>
-        )}
       </div>
       <div className="ml-auto flex items-center gap-2">
         <Link

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import { useConnectionStatus } from "@/hooks/useConnectionStatus";
+import { useProfileConnect } from "@/components/ProfileConnectProvider";
 import { connectionService } from "@/services/connection";
 import { useAppStore } from "@/store/appStore";
 import { toastError } from "@/utils/toastError";
@@ -39,6 +40,7 @@ export interface CommandPaletteProps {
  * navigation jumps, and connection actions.
  */
 export function CommandPalette({ open, onClose, onPick }: CommandPaletteProps) {
+  const connectProfile = useProfileConnect();
   const profiles = useAppStore((s) => s.profiles);
   const disarmReconnect = useAppStore((s) => s.disarmReconnect);
   const settings = useAppStore((s) => s.settings);
@@ -91,7 +93,7 @@ export function CommandPalette({ open, onClose, onPick }: CommandPaletteProps) {
     }
     onClose();
     try {
-      await connectionService.startByProfile(id, false);
+      await connectProfile(id);
     } catch (e) {
       toastError(e);
     }

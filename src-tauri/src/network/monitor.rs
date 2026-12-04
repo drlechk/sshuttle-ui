@@ -1,5 +1,4 @@
 use std::process::Command;
-use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -89,41 +88,5 @@ pub fn sample_default_route() -> AppResult<RouteSample> {
         default_gateway: None,
         default_interface: None,
         captured_at,
-    })
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
-pub struct PingResult {
-    pub host: String,
-    pub success: bool,
-    pub elapsed_ms: u128,
-    pub output: String,
-}
-
-/// Run a single ping (one packet, short timeout). The `ping` binary is
-/// available on every supported platform.
-pub fn ping_host(host: &str) -> AppResult<PingResult> {
-    let started = Instant::now();
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
-    let mut cmd = {
-        let mut c = Command::new("ping");
-        c.args(["-c", "1", "-W", "2", host]);
-        c
-    };
-    #[cfg(target_os = "windows")]
-    let mut cmd = {
-        let mut c = Command::new("ping");
-        c.args(["-n", "1", "-w", "2000", host]);
-        c
-    };
-
-    let _ = std::time::Duration::from_millis(0); // silence unused import on windows
-    let _ = Duration::from_millis(0);
-    let output = cmd.output()?;
-    Ok(PingResult {
-        host: host.to_string(),
-        success: output.status.success(),
-        elapsed_ms: started.elapsed().as_millis(),
-        output: String::from_utf8_lossy(&output.stdout).to_string(),
     })
 }

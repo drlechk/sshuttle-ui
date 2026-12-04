@@ -215,8 +215,8 @@ export function useReconnectSupervisor(): void {
     setReconnect({ status: "attempting", scheduledAt: null });
 
     try {
-      // If sudo was used, try to silently re-prime via keychain.
-      if (r.sudo) {
+      // Use the profile's current launch mode for unattended retries.
+      if (state.profiles.find((p) => p.id === r.profileId)?.config.sudo) {
         try {
           const status = await sudoService.status();
           if (status.supported && !status.cached && status.hasSavedPassword) {
@@ -235,7 +235,7 @@ export function useReconnectSupervisor(): void {
         }
       }
 
-      await connectionService.startByProfile(r.profileId, r.sudo);
+      await connectionService.startByProfile(r.profileId);
       await state.refreshConnection();
     } catch (e) {
       // The phase event will likely come through as `failed` shortly

@@ -53,7 +53,7 @@ export function DiagnosticsPage() {
             Diagnostics
           </h1>
           <p className="mt-1 text-sm text-ink-400">
-            Environment, routing snapshot, quick pings, and recent tunnel
+            Environment, routing snapshot, and recent tunnel
             history.
           </p>
         </div>
@@ -118,25 +118,6 @@ export function DiagnosticsPage() {
           </p>
         </section>
       )}
-
-      <section className="card grid gap-6 md:grid-cols-2">
-        <div>
-          <h3 className="text-sm font-semibold text-ink-200">Ping 8.8.8.8</h3>
-          <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-ink-950 p-3 font-mono text-xs text-ink-300 light:bg-ink-50 light:text-ink-800">
-            {bundle?.ping_8888
-              ? `${bundle.ping_8888.success ? "ok" : "fail"} in ${bundle.ping_8888.elapsed_ms} ms\n${bundle.ping_8888.output}`
-              : "—"}
-          </pre>
-        </div>
-        <div>
-          <h3 className="text-sm font-semibold text-ink-200">Ping 1.1.1.1</h3>
-          <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-ink-950 p-3 font-mono text-xs text-ink-300 light:bg-ink-50 light:text-ink-800">
-            {bundle?.ping_cloudflare
-              ? `${bundle.ping_cloudflare.success ? "ok" : "fail"} in ${bundle.ping_cloudflare.elapsed_ms} ms\n${bundle.ping_cloudflare.output}`
-              : "—"}
-          </pre>
-        </div>
-      </section>
 
       {ifaces && (
         <section className="card space-y-3 text-sm">

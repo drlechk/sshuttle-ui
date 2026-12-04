@@ -5,7 +5,7 @@ import { unwrap } from "./tauri";
 export const connectionService = {
   state: (): Promise<ConnectionState> =>
     commands.connectionState() as Promise<ConnectionState>,
-  startByProfile: (profileId: string, sudo = false): Promise<ConnectionState> =>
+  startByProfile: (profileId: string, sudo?: boolean | null): Promise<ConnectionState> =>
     unwrap(commands.startByProfile({ profileId, sudo })) as Promise<ConnectionState>,
   startAdHoc: (config: SshuttleConfig, sudo = false): Promise<ConnectionState> =>
     unwrap(commands.startAdHoc({ config, sudo })) as Promise<ConnectionState>,

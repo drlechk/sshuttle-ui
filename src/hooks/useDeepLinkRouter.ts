@@ -28,10 +28,10 @@ async function dispatch(action: DeepLinkAction): Promise<void> {
     case "connect": {
       // Jump to the dashboard so the user can see what's happening,
       // then kick the connection. We intentionally do *not* prompt for
-      // sudo here — the deep link itself encodes that policy.
+      // sudo here. An explicit URL override takes precedence over the profile.
       appNavigate("/");
       try {
-        await connectionService.startByProfile(action.profile_id, action.sudo === true);
+        await connectionService.startByProfile(action.profile_id, action.sudo);
         toast.success(`Connecting via deep link`);
       } catch (e) {
         toast.error(

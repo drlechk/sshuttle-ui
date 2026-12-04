@@ -43,6 +43,8 @@ pub struct ProfileUpdate {
     pub favorite: Option<bool>,
     pub sort_order: Option<i32>,
     pub config: Option<SshuttleConfig>,
+    /// Update the launch mode without replacing the other connection settings.
+    pub sudo: Option<bool>,
 }
 
 pub struct ProfileRepo<'a> {
@@ -73,17 +75,7 @@ impl<'a> ProfileRepo<'a> {
     }
 
     pub fn find(&self, id: &str) -> AppResult<Option<Profile>> {
-        self.db.with_conn(|conn| {
-            let row = conn
-                .query_row(
-                "SELECT id, name, tags, favorite, sort_order, config_json, created_at, updated_at \
-                 FROM profiles WHERE id = ?1",
-                    [id],
-                    row_to_profile,
-                )
-                .optional()?;
-            Ok(row)
-        })
+        self.db.with_conn(|conn| Ok(find_profile(conn, id)?))
     }
 
     pub fn create(&self, new: NewProfile) -> AppResult<Profile> {
@@ -133,30 +125,34 @@ impl<'a> ProfileRepo<'a> {
     }
 
     pub fn update(&self, id: &str, patch: ProfileUpdate) -> AppResult<Profile> {
-        let mut profile = self.get(id)?;
-        if let Some(name) = patch.name {
-            if name.trim().is_empty() {
-                return Err(AppError::Invalid("name is required".into()));
-            }
-            profile.name = name;
-        }
-        if let Some(tags) = patch.tags {
-            profile.tags = tags;
-        }
-        if let Some(fav) = patch.favorite {
-            profile.favorite = fav;
-        }
-        if let Some(ord) = patch.sort_order {
-            profile.sort_order = ord;
-        }
-        if let Some(cfg) = patch.config {
-            cfg.validate()?;
-            profile.config = cfg;
-        }
-        profile.updated_at = Utc::now();
-
         self.db.with_conn(|conn| {
-            conn.execute(
+            let tx = conn.transaction()?;
+            let mut profile = find_profile(&tx, id)?
+                .ok_or_else(|| AppError::ProfileNotFound(id.to_string()))?;
+            if let Some(name) = patch.name {
+                if name.trim().is_empty() {
+                    return Err(AppError::Invalid("name is required".into()));
+                }
+                profile.name = name;
+            }
+            if let Some(tags) = patch.tags {
+                profile.tags = tags;
+            }
+            if let Some(fav) = patch.favorite {
+                profile.favorite = fav;
+            }
+            if let Some(ord) = patch.sort_order {
+                profile.sort_order = ord;
+            }
+            if let Some(cfg) = patch.config {
+                cfg.validate()?;
+                profile.config = cfg;
+            }
+            if let Some(sudo) = patch.sudo {
+                profile.config.sudo = sudo;
+            }
+            profile.updated_at = Utc::now();
+            tx.execute(
                 "UPDATE profiles SET name = ?2, tags = ?3, favorite = ?4, sort_order = ?5, config_json = ?6, \
                                      updated_at = ?7 WHERE id = ?1",
                 params![
@@ -169,9 +165,9 @@ impl<'a> ProfileRepo<'a> {
                     profile.updated_at.to_rfc3339(),
                 ],
             )?;
-            Ok(())
-        })?;
-        Ok(profile)
+            tx.commit()?;
+            Ok(profile)
+        })
     }
 
     pub fn delete(&self, id: &str) -> AppResult<()> {
@@ -267,6 +263,16 @@ impl<'a> ProfileRepo<'a> {
     }
 }
 
+fn find_profile(conn: &rusqlite::Connection, id: &str) -> rusqlite::Result<Option<Profile>> {
+    conn.query_row(
+        "SELECT id, name, tags, favorite, sort_order, config_json, created_at, updated_at \
+         FROM profiles WHERE id = ?1",
+        [id],
+        row_to_profile,
+    )
+    .optional()
+}
+
 fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<Profile> {
     let id: String = row.get(0)?;
     let name: String = row.get(1)?;
@@ -296,4 +302,52 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<Profile> {
             .map(|d| d.with_timezone(&Utc))
             .unwrap_or_else(|_| Utc::now()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn sudo_is_saved_per_profile_and_defaults_off_for_older_profiles() -> AppResult<()> {
+        let path =
+            std::env::temp_dir().join(format!("sshuttle-profiles-{}.sqlite", Uuid::new_v4()));
+        let db = Database::open(&path)?;
+        let repo = ProfileRepo::new(&db);
+        let legacy = repo.create(serde_json::from_value(json!({
+            "name": "Legacy", "config": { "host": "legacy.example" }
+        }))?)?;
+        // Existing databases contain configuration JSON without a sudo field.
+        db.with_conn(|conn| {
+            conn.execute("UPDATE profiles SET config_json = json_remove(config_json, '$.sudo') WHERE id = ?1", [&legacy.id])?;
+            Ok(())
+        })?;
+        let elevated = repo.create(serde_json::from_value(json!({
+            "name": "Elevated", "config": { "host": "elevated.example", "sudo": true }
+        }))?)?;
+        drop(db);
+
+        let db = Database::open(&path)?;
+        let repo = ProfileRepo::new(&db);
+        assert!(!repo.get(&legacy.id)?.config.sudo);
+        assert!(repo.get(&elevated.id)?.config.sudo);
+        assert!(repo.duplicate(&elevated.id)?.config.sudo);
+        repo.update(&legacy.id, serde_json::from_value(json!({ "sudo": true }))?)?;
+        repo.update(
+            &elevated.id,
+            serde_json::from_value(json!({ "sudo": false }))?,
+        )?;
+        drop(db);
+
+        let db = Database::open(&path)?;
+        let repo = ProfileRepo::new(&db);
+        let updated = repo.get(&legacy.id)?;
+        assert!(updated.config.sudo);
+        assert_eq!(updated.config.host, legacy.config.host);
+        assert!(!repo.get(&elevated.id)?.config.sudo);
+        drop(db);
+        std::fs::remove_file(path)?;
+        Ok(())
+    }
 }

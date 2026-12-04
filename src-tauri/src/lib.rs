@@ -22,11 +22,11 @@ use tauri::{Manager, RunEvent};
 use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 
 use crate::commands::{
-    audit as audit_cmd, backup as backup_cmd, connection as conn_cmd, diagnostics as diag_cmd,
-    dns as dns_cmd, logs as log_cmd, network as net_cmd, policy as policy_cmd,
+    about as about_cmd, audit as audit_cmd, backup as backup_cmd, connection as conn_cmd,
+    diagnostics as diag_cmd, dns as dns_cmd, logs as log_cmd, policy as policy_cmd,
     preflight as pre_cmd, profiles as prof_cmd, settings as set_cmd, ssh as ssh_cmd,
     ssh_import as ssh_imp_cmd, sudo as sudo_cmd, support as support_cmd, system as sys_cmd,
-    touch_id_sudo as tid_cmd, update as update_cmd, window as win_cmd,
+    touch_id_sudo as tid_cmd, window as win_cmd,
 };
 use crate::state::AppState;
 
@@ -76,9 +76,6 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .setup(|app| {
             let handle = app.handle().clone();
-            if update_cmd::updater_configured(&handle) {
-                handle.plugin(tauri_plugin_updater::Builder::new().build())?;
-            }
 
             // Wire tauri-specta typed events into this app handle so
             // backend `RuntimeEvent::Foo.emit(&handle)?` calls reach
@@ -135,7 +132,7 @@ pub fn run() {
             // supervisor reacts by triggering a reconnect when supervised.
             crate::system::watcher::spawn(handle.clone());
 
-            // Periodic throughput + latency sampler. Idle when the tunnel
+            // Periodic throughput sampler. Idle when the tunnel
             // is not running.
             crate::sshuttle::sampler::spawn(handle.clone());
 
@@ -181,9 +178,8 @@ pub fn run() {
             log_cmd::export_logs,
             log_cmd::list_history,
             log_cmd::history_daily_totals,
-            // preflight + network
+            // preflight
             pre_cmd::preflight_profile,
-            net_cmd::lookup_public_ip,
             ssh_imp_cmd::import_profiles_from_ssh_config,
             // ssh
             ssh_cmd::list_ssh_keys,
@@ -215,10 +211,8 @@ pub fn run() {
             win_cmd::hide_main_window,
             win_cmd::show_main_window,
             win_cmd::quit_app,
-            // about / updater / support
-            update_cmd::app_version_info,
-            update_cmd::check_for_update,
-            update_cmd::install_update,
+            // about / support
+            about_cmd::app_version_info,
             support_cmd::generate_support_bundle,
         ])
         .build(tauri::generate_context!())

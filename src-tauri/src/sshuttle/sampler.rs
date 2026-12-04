@@ -1,7 +1,4 @@
-//! Periodic stats sampler. Reads OS-level interface byte counters,
-//! converts them to per-second throughput, and pings a probe host for a
-//! latency hint while the tunnel is running. Results are emitted on the
-//! global runtime event bus as `RuntimeEvent::Stats`.
+//! Emits throughput from local interface byte counters while a tunnel is running.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -9,17 +6,11 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 use tauri_specta::Event as _;
 
-use crate::network::ping_host;
 use crate::sshuttle::event::RuntimeEvent;
 use crate::state::AppState;
 
 /// How often we sample net counters.
 const TICK: Duration = Duration::from_secs(2);
-/// How often we run the latency probe (multiple of TICK).
-const PROBE_EVERY_N: u32 = 15; // ~30s at TICK=2s
-/// Public host used as a latency probe. Both Cloudflare's anycast and
-/// Google DNS are universally reachable.
-const PROBE_HOST: &str = "1.1.1.1";
 
 pub fn spawn(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
@@ -29,8 +20,6 @@ pub fn spawn(app: AppHandle) {
 
 async fn run(app: AppHandle) {
     let mut last_total: Option<(u64, u64, Instant)> = None;
-    let mut tick_counter: u32 = 0;
-    let mut last_latency_ms: Option<u32> = None;
 
     loop {
         tokio::time::sleep(TICK).await;
@@ -43,7 +32,6 @@ async fn run(app: AppHandle) {
         if !state.sshuttle.is_running() {
             // Reset so we don't bridge a "before/after disconnect" delta.
             last_total = None;
-            last_latency_ms = None;
             continue;
         }
 
@@ -63,24 +51,9 @@ async fn run(app: AppHandle) {
         };
         last_total = Some((tot_in, tot_out, now));
 
-        // Run a latency probe periodically rather than every tick — pings
-        // are cheap but not free, and we don't want to flood when the
-        // tunnel is busy.
-        tick_counter = tick_counter.wrapping_add(1);
-        if tick_counter % PROBE_EVERY_N == 0 || last_latency_ms.is_none() {
-            // Run on a blocking task because ping_host shells out.
-            let probe = tokio::task::spawn_blocking(|| ping_host(PROBE_HOST)).await;
-            if let Ok(Ok(p)) = probe {
-                if p.success {
-                    last_latency_ms = Some(p.elapsed_ms.min(u32::MAX as u128) as u32);
-                }
-            }
-        }
-
         let event = RuntimeEvent::Stats {
             bytes_in: rate_in,
             bytes_out: rate_out,
-            latency_ms: last_latency_ms,
             timestamp: chrono::Utc::now(),
         };
         if let Err(e) = event.emit(&app) {

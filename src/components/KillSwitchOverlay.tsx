@@ -3,7 +3,8 @@ import { ShieldAlert } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState } from "react";
 
-import { connectionService } from "@/services/connection";
+import { useProfileConnect } from "@/components/ProfileConnectProvider";
+import { toastError } from "@/utils/toastError";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAppStore } from "@/store/appStore";
 
@@ -12,6 +13,7 @@ import { useAppStore } from "@/store/appStore";
  * disable the setting. Does not firewall the OS (that needs root hooks).
  */
 export function KillSwitchOverlay() {
+  const connectProfile = useProfileConnect();
   const tripped = useAppStore((s) => s.killSwitchTripped);
   const setTripped = useAppStore((s) => s.setKillSwitchTripped);
   const settings = useAppStore((s) => s.settings);
@@ -25,11 +27,11 @@ export function KillSwitchOverlay() {
   const reconnect = async () => {
     if (!profileId) return;
     try {
-      await connectionService.startByProfile(profileId, false);
+      if (!await connectProfile(profileId)) return;
       setTripped(false);
       await refreshConnection();
-    } catch {
-      /* toast upstream */
+    } catch (e) {
+      toastError(e);
     }
   };
 

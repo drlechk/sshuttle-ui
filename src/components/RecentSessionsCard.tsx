@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { History } from "lucide-react";
 
-import { connectionService } from "@/services/connection";
+import { useProfileConnect } from "@/components/ProfileConnectProvider";
 import { useConnectionStatus } from "@/hooks/useConnectionStatus";
 import { logsService } from "@/services/logs";
 import { useAppStore } from "@/store/appStore";
@@ -12,6 +12,7 @@ import { toastError } from "@/utils/toastError";
  * Last few completed sessions from SQLite — quick reconnect shortcuts.
  */
 export function RecentSessionsCard() {
+  const connectProfile = useProfileConnect();
   const profiles = useAppStore((s) => s.profiles);
   const refreshConnection = useAppStore((s) => s.refreshConnection);
   const status = useConnectionStatus();
@@ -34,7 +35,7 @@ export function RecentSessionsCard() {
   const reconnect = async (profileId: string | null) => {
     if (!profileId) return;
     try {
-      await connectionService.startByProfile(profileId, false);
+      if (!await connectProfile(profileId)) return;
       await refreshConnection();
     } catch (e) {
       toastError(e);

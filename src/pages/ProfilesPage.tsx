@@ -21,6 +21,7 @@ import {
 import clsx from "clsx";
 
 import { useConnectionStatus } from "@/hooks/useConnectionStatus";
+import { useProfileConnect } from "@/components/ProfileConnectProvider";
 import { connectionService } from "@/services/connection";
 import { profilesService } from "@/services/profiles";
 import { useAppStore } from "@/store/appStore";
@@ -68,6 +69,7 @@ function compareProfiles(a: Profile, b: Profile, key: SortKey): number {
 }
 
 export function ProfilesPage() {
+  const connectProfile = useProfileConnect();
   const profiles = useAppStore((s) => s.profiles);
   const loadProfiles = useAppStore((s) => s.loadProfiles);
   const setPaletteOpen = useAppStore((s) => s.setPaletteOpen);
@@ -235,7 +237,7 @@ export function ProfilesPage() {
       return;
     }
     try {
-      await connectionService.startByProfile(id, false);
+      if (!await connectProfile(id)) return;
       toast.success("Connecting…");
     } catch (e) {
       toastError(e);

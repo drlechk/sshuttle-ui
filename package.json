@@ -10,6 +10,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "icons": "node scripts/generate-icons.mjs",
     "app:dev": "tauri dev",
     "app:build": "tauri build",
     "lint": "eslint . --max-warnings=0",
@@ -18,7 +19,6 @@
     "release": "semantic-release"
   },
   "dependencies": {
-    "@sentry/react": "^10.52.0",
     "@tanstack/react-virtual": "^3.13.24",
     "@tauri-apps/api": "^2.1.1",
     "@tauri-apps/plugin-dialog": "^2.0.1",

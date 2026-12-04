@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/layout/AppShell";
 import { NavigateRegistrar } from "@/components/NavigateRegistrar";
 import { PageLoading } from "@/components/PageLoading";
+import { ProfileConnectProvider } from "@/components/ProfileConnectProvider";
 
 const DashboardPage = lazy(() =>
   import("@/pages/DashboardPage").then((m) => ({ default: m.DashboardPage })),
@@ -43,7 +44,11 @@ export default function App() {
       <NavigateRegistrar />
       <Suspense fallback={<PageLoading />}>
         <Routes>
-          <Route element={<AppShell />}>
+          <Route element={
+            <ProfileConnectProvider>
+              <AppShell />
+            </ProfileConnectProvider>
+          }>
             <Route index element={<DashboardPage />} />
             <Route path="profiles" element={<ProfilesPage />} />
             <Route path="profiles/new" element={<ProfileEditorPage />} />

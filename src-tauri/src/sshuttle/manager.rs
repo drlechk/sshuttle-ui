@@ -234,7 +234,7 @@ impl SshuttleManager {
                 phase: ConnectionPhase::Starting,
                 profile_id: profile_id.map(str::to_string),
                 profile_name: profile_name.map(str::to_string),
-                command_preview: Some(config.preview_command()),
+                command_preview: Some(config.preview_command(sudo)),
                 started_at: Some(started_at),
                 message: None,
                 history_id,

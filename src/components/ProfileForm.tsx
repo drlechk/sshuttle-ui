@@ -180,6 +180,15 @@ export function ProfileForm({
           />
           Favorite (sorted to top)
         </label>
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-300">
+          <input
+            type="checkbox"
+            checked={cfg.sudo}
+            onChange={(e) => updateCfg({ sudo: e.target.checked })}
+            className="rounded border-ink-600 text-brand-500"
+          />
+          Run sshuttle with sudo
+        </label>
       </section>
 
       {mode === "create" && (

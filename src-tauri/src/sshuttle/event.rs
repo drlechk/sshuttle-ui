@@ -45,7 +45,6 @@ pub enum RuntimeEvent {
     Stats {
         bytes_in: u64,
         bytes_out: u64,
-        latency_ms: Option<u32>,
         timestamp: DateTime<Utc>,
     },
     /// The host network changed (default route flipped, wifi switched, or

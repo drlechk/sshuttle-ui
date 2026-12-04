@@ -3,7 +3,6 @@ import { Outlet } from "react-router-dom";
 
 import { ChangelogDrawer } from "@/components/ChangelogDrawer";
 import { CloseConfirmDialog } from "@/components/CloseConfirmDialog";
-import { ConsentModal } from "@/components/ConsentModal";
 import { CommandPalette } from "@/components/CommandPalette";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { EulaModal } from "@/components/EulaModal";
@@ -16,7 +15,6 @@ import { StatusBar } from "@/components/StatusBar";
 import { useBoot } from "@/hooks/useBoot";
 import { useDeepLinkRouter } from "@/hooks/useDeepLinkRouter";
 import { useIdleDisconnect } from "@/hooks/useIdleDisconnect";
-import { useCaptivePortalWatch } from "@/hooks/useCaptivePortal";
 import { useCloseGuard } from "@/hooks/useCloseGuard";
 import { useKillSwitchGuard } from "@/hooks/useKillSwitch";
 import { useReconnectSupervisor } from "@/hooks/useReconnectSupervisor";
@@ -38,7 +36,6 @@ export function AppShell() {
   useReconnectSupervisor();
   useTraySync();
   useKillSwitchGuard();
-  useCaptivePortalWatch();
   useCloseGuard();
   useDeepLinkRouter();
 
@@ -87,7 +84,6 @@ export function AppShell() {
       <EulaModal />
       <KillSwitchOverlay />
       <OnboardingModal />
-      <ConsentModal />
       <ShortcutsOverlay />
       <ChangelogDrawer />
       <CloseConfirmDialog />

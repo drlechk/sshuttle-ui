@@ -54,43 +54,30 @@ export function Sidebar() {
         collapsed ? "w-[72px]" : "w-56",
       )}
     >
-      <div className={cn("px-4 pb-4", collapsed && "px-2")}>
-        <div className="flex items-center justify-between gap-1">
-          {!collapsed && (
-            <>
+      <div className={cn("flex items-center gap-2 pb-4", collapsed ? "justify-center px-2" : "px-4")}>
+        {!collapsed && (
+          <>
+            <img src="/icon.svg" width={36} height={36} alt="" className="shrink-0" />
+            <div className="flex-1">
               <div className="text-xs font-semibold uppercase tracking-[0.2em] text-ink-500">
                 sshuttle
               </div>
-              <button
-                type="button"
-                onClick={toggle}
-                aria-expanded={!collapsed}
-                aria-controls="sidebar-nav"
-                className="rounded p-1 text-ink-500 hover:bg-ink-900 hover:text-ink-200 light:hover:bg-ink-100"
-                title="Collapse sidebar"
-              >
-                <ChevronLeft className="size-4" />
-              </button>
-            </>
-          )}
-          {collapsed && (
-            <button
-              type="button"
-              onClick={toggle}
-              aria-expanded={!collapsed}
-              aria-controls="sidebar-nav"
-              className="mx-auto rounded p-1 text-ink-500 hover:bg-ink-900 hover:text-ink-200 light:hover:bg-ink-100"
-              title="Expand sidebar"
-            >
-              <ChevronRight className="size-4" />
-            </button>
-          )}
-        </div>
-        {!collapsed && (
-          <div className="mt-1 text-lg font-semibold text-ink-100 light:text-ink-900">
-            VPN Control
-          </div>
+              <div className="text-lg font-semibold text-ink-100 light:text-ink-900">
+                VPN Control
+              </div>
+            </div>
+          </>
         )}
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={!collapsed}
+          aria-controls="sidebar-nav"
+          className="rounded p-1 text-ink-500 hover:bg-ink-900 hover:text-ink-200 light:hover:bg-ink-100"
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          {collapsed ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}
+        </button>
       </div>
       <nav
         id="sidebar-nav"

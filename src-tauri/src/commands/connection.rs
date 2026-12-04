@@ -17,7 +17,7 @@ pub struct StartByProfileArgs {
     #[serde(alias = "profileId")]
     pub profile_id: String,
     #[serde(default)]
-    pub sudo: bool,
+    pub sudo: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -60,7 +60,7 @@ pub async fn start_by_profile(
             &profile.config,
             Some(&profile.id),
             Some(&profile.name),
-            args.sudo,
+            args.sudo.unwrap_or(profile.config.sudo),
             saved_password,
             Some(history_id),
         )
@@ -130,7 +130,7 @@ pub async fn restart(state: State<'_, Arc<AppState>>) -> AppResult<ConnectionSta
     start_by_profile(
         StartByProfileArgs {
             profile_id,
-            sudo: false,
+            sudo: None,
         },
         state,
     )
@@ -142,7 +142,7 @@ pub async fn restart(state: State<'_, Arc<AppState>>) -> AppResult<ConnectionSta
 pub fn preview_command(config: SshuttleConfig) -> AppResult<PreviewArgsOut> {
     config.validate()?;
     Ok(PreviewArgsOut {
-        command: config.preview_command(),
+        command: config.preview_command(config.sudo),
         args: config.build_args(),
     })
 }

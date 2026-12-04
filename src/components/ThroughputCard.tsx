@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ArrowDown, ArrowUp, Gauge, Zap } from "lucide-react";
+import { ArrowDown, ArrowUp, Gauge } from "lucide-react";
 
 import { Sparkline, type SparklinePoint } from "@/components/Sparkline";
 import { useAppStore } from "@/store/appStore";
@@ -53,7 +53,7 @@ export function ThroughputCard() {
     [history],
   );
 
-  const live = stats ?? { bytes_in: 0, bytes_out: 0, latency_ms: null };
+  const live = stats ?? { bytes_in: 0, bytes_out: 0 };
 
   return (
     <section className="card space-y-4">
@@ -67,7 +67,7 @@ export function ThroughputCard() {
         </span>
       </div>
 
-      <div className="grid grid-cols-3 gap-3 text-sm">
+      <div className="grid grid-cols-2 gap-3 text-sm">
         <div>
           <dt className="flex items-center gap-1 text-ink-500">
             <ArrowDown className="size-3" />
@@ -91,16 +91,6 @@ export function ThroughputCard() {
           <dd className="text-[11px] text-ink-500">
             avg {formatRate(summary.avgOut)} · peak {formatRate(summary.peakOut)}
           </dd>
-        </div>
-        <div>
-          <dt className="flex items-center gap-1 text-ink-500">
-            <Zap className="size-3" />
-            Latency
-          </dt>
-          <dd className="font-mono text-ink-100">
-            {live.latency_ms != null ? `${live.latency_ms} ms` : "—"}
-          </dd>
-          <dd className="text-[11px] text-ink-500">probe 1.1.1.1</dd>
         </div>
       </div>
 

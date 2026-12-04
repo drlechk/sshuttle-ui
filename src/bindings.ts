@@ -275,9 +275,6 @@ async preflightProfile(args: PreflightArgs) : Promise<Result<PreflightReport, st
     else return { status: "error", error: e  as any };
 }
 },
-async lookupPublicIp() : Promise<PublicIpInfo> {
-    return await TAURI_INVOKE("lookup_public_ip");
-},
 async importProfilesFromSshConfig(args: ImportSshHostsArgs) : Promise<Result<Profile[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("import_profiles_from_ssh_config", { args }) };
@@ -481,22 +478,6 @@ async appVersionInfo() : Promise<Result<AppVersionInfo, string>> {
     else return { status: "error", error: e  as any };
 }
 },
-async checkForUpdate() : Promise<Result<UpdateCheckResult, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("check_for_update") };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-async installUpdate() : Promise<Result<null, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("install_update") };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
 async generateSupportBundle() : Promise<Result<SupportBundle, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("generate_support_bundle") };
@@ -587,11 +568,9 @@ export type DeepLinkAction =
  */
 { kind: "disconnect" } | 
 /**
- * Connect using the given profile. `sudo` is true when the
- * caller asks the elevated path (otherwise the frontend
- * decides based on the profile's settings).
+ * Connect using the profile's saved mode unless the URL overrides it.
  */
-{ kind: "connect"; profile_id: string; sudo?: boolean } | 
+{ kind: "connect"; profile_id: string; sudo?: boolean | null } | 
 /**
  * Open the profile editor for the given profile id.
  */
@@ -601,7 +580,7 @@ export type DeepLinkAction =
  * "this deep link isn't valid" toast instead of swallowing it.
  */
 { kind: "unknown"; url: string }
-export type DiagnosticsBundle = { default_route: RouteSample | null; ping_8888: PingResult | null; ping_cloudflare: PingResult | null; recent_history_count: number }
+export type DiagnosticsBundle = { default_route: RouteSample | null; recent_history_count: number }
 export type DnsDiagnostics = { host: string; addresses: string[]; elapsed_ms: number; error: string | null }
 export type EnvironmentReport = { sshuttle_path: string | null; sshuttle_version: string | null; os: string; arch: string; data_dir: string }
 /**
@@ -642,8 +621,7 @@ export type NetworkChangeReason =
  */
 "default_route"
 export type NewProfile = { name: string; tags?: string[]; favorite?: boolean; config: SshuttleConfig }
-export type PingResult = { host: string; success: boolean; elapsed_ms: number; output: string }
-export type PolicyOverrides = { forceKillSwitch: boolean | null; forceDefaultProfileId: string | null; lockTheme: string | null; disableProfileEditing: boolean | null; disableTelemetry: boolean | null; allowedSubnetsRegex: string | null; sourcePath: string | null }
+export type PolicyOverrides = { forceKillSwitch: boolean | null; forceDefaultProfileId: string | null; lockTheme: string | null; disableProfileEditing: boolean | null; allowedSubnetsRegex: string | null; sourcePath: string | null }
 export type PreflightArgs = { profileId: string }
 export type PreflightReport = { profileId: string; sshuttlePath: string | null; sshPath: string | null; hostResolved: boolean; resolvedAddresses: string[]; dnsElapsedMs: number; sshBatchProbeOk: boolean; sshBatchProbeDetail: string | null; skippedSshProbe: boolean; skippedReason: string | null }
 export type PreviewArgsOut = { command: string; args: string[] }
@@ -656,8 +634,11 @@ export type Profile = { id: string; name: string; tags?: string[]; favorite?: bo
  * Lower sorts first in the profile list UI.
  */
 sort_order?: number; config: SshuttleConfig; created_at: string; updated_at: string }
-export type ProfileUpdate = { name: string | null; tags: string[] | null; favorite: boolean | null; sort_order: number | null; config: SshuttleConfig | null }
-export type PublicIpInfo = { ip: string | null; country: string | null; city: string | null; isp: string | null; error: string | null }
+export type ProfileUpdate = { name: string | null; tags: string[] | null; favorite: boolean | null; sort_order: number | null; config: SshuttleConfig | null; 
+/**
+ * Update the launch mode without replacing the other connection settings.
+ */
+sudo: boolean | null }
 export type ReorderProfilesArgs = { orderedIds: string[] }
 export type RouteSample = { default_gateway: string | null; default_interface: string | null; captured_at: string }
 /**
@@ -675,7 +656,7 @@ export type RuntimeEvent =
 /**
  * Periodic stats sample
  */
-{ type: "stats"; bytes_in: number; bytes_out: number; latency_ms: number | null; timestamp: string } | 
+{ type: "stats"; bytes_in: number; bytes_out: number; timestamp: string } | 
 /**
  * The host network changed (default route flipped, wifi switched, or
  * the machine just woke from sleep). Emitted by the network monitor
@@ -703,6 +684,10 @@ export type SshKeyInfo = { path: string; kind: string | null; comment: string | 
  * the persistence layer simple — every UI toggle lives in one place.
  */
 export type SshuttleConfig = { 
+/**
+ * Launch the local sshuttle process with sudo for this profile.
+ */
+sudo?: boolean; 
 /**
  * SSH endpoint user (defaults to current user if empty)
  */
@@ -795,7 +780,7 @@ export type SshuttleProcess = { pid: number; command: string;
  */
 elevated: boolean }
 export type StartAdHocArgs = { config: SshuttleConfig; sudo?: boolean }
-export type StartByProfileArgs = { profileId: string; sudo?: boolean }
+export type StartByProfileArgs = { profileId: string; sudo?: boolean | null }
 export type StoredSecret = { key: string; has_value: boolean }
 export type SudoStatus = { 
 /**
@@ -843,15 +828,10 @@ activeProfileName?: string | null;
  */
 bytesIn?: number | null; bytesOut?: number | null; 
 /**
- * Probe latency in milliseconds.
- */
-latencyMs?: number | null; 
-/**
  * Profile list to render. Frontend filters favorites if it wants;
  * we cap the count below.
  */
 profiles?: TrayProfile[] }
-export type UpdateCheckResult = { available: boolean; currentVersion: string; newVersion: string | null; notes: string | null; disabledReason: string | null }
 
 /** tauri-specta globals **/
 
