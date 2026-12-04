@@ -103,12 +103,6 @@ jobs:
         with:
           workspaces: src-tauri -> target
       - run: npm ci
-      - name: Exercise staged WinDivert runtime before packaging
-        run: |
-          python scripts/prepare-windows-engine.py
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & "./src-tauri/windows-runtime/python.exe" -IB scripts/check-windows-engine.py
-          exit $LASTEXITCODE
       - name: Build standalone installer
         run: npm run app:build -- --target x86_64-pc-windows-msvc --bundles nsis
       - name: Install and verify native runtime
@@ -121,7 +115,7 @@ jobs:
           $runtime = Join-Path $installDir 'windows-runtime'
           $driver = Join-Path $runtime 'packages/pydivert/windivert_dll/WinDivert64.sys'
           if ((Get-AuthenticodeSignature $driver).Status -ne 'Valid') { throw 'WinDivert signature check failed' }
-          & "$runtime/python.exe" -IB scripts/check-windows-engine.py
+          & "$runtime/python.exe" -IB scripts/check-windows-engine.py --allow-disabled-driver
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:SSHUTTLE_UI_SSH_ASKPASS = '1'
           $env:SSHUTTLE_UI_INTERACTIVE = '0'

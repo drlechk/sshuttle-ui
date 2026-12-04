@@ -1,107 +1,23 @@
-# Distribution (CI, releases, downloads)
+# Distribution
 
-## Overview
+Download the current installers from [Releases](https://github.com/drlechk/sshuttle-ui/releases/latest).
 
-| Workflow | When it runs | What it produces |
+| System | Architectures | Downloads |
 | --- | --- | --- |
-| **CI** | Every push/PR to `main` | Lint, typecheck, tests — no installers |
-| **Semantic release** | After CI succeeds on `main` (or manual) | Semver bump, `public/CHANGELOG.md`, git tag `v*`, GitHub Release with generated notes |
-| **Release** | When a `v*` tag is pushed (or manual) | macOS `.dmg`, Linux `.deb`/`.AppImage`, Windows `.msi`/`.exe` attached to that release (notes preserved) |
+| macOS | Intel and Apple Silicon | Universal DMG |
+| Linux | x86-64 and ARM64 | DEB, RPM and AppImage per architecture |
+| Windows | x64 | Standalone NSIS setup with the x64 WinDivert driver |
 
-End users download installers from **GitHub → Releases**.
+## GitHub Actions
 
----
+- **CI** runs frontend and Rust checks, builds the Windows installer and exercises the installed app. It verifies the driver signature and attempts a live WinDivert check. Hosted Windows runners can disable the driver service. The test reports that specific restriction and continues with the remaining checks. On an elevated Windows x64 machine, run the installed embedded Python with `-IB scripts/check-windows-engine.py` for the live check.
+- **Semantic release** runs after successful push CI on the current tip of `main`. Conventional Commits determine whether to create a new version. It updates the manifests and changelog, creates the Git tag and saves release notes as a draft. It calls the packaging workflow directly using the repository token.
+- **Release** builds from the commit referenced by the version tag. It checks which versioned installers already exist, builds missing platforms, then verifies all eight uploads before publishing the draft. Re-running a completed release rechecks its files. The newest stable version is available at `releases/latest`.
+- **Dependabot** checks GitHub Actions dependencies weekly.
 
-## CI (`/.github/workflows/ci.yml`)
+## Run or recover a release
 
-On every push / PR to `main`:
-
-1. **Frontend**: `npm ci` → ESLint → TypeScript → `npm run build`
-2. **Rust**: Linux WebKit/GTK deps → `cargo fmt` → `cargo clippy -D warnings` → `cargo test` → bindings freshness check → link smoke test
-
----
-
-## Automatic releases
-
-### 1. Push conventional commits to `main`
-
-Use [Conventional Commits](https://www.conventionalcommits.org/) so semantic-release can pick a version:
-
-```
-feat: add profile folders
-fix: reconnect after sleep
-perf!: change default subnets (breaking)
-```
-
-Chore/docs/test-only commits usually produce **no** release.
-
-| Commit prefix | Version bump |
-| --- | --- |
-| `fix:` | Patch (1.0.0 → 1.0.1) |
-| `feat:` | Minor (1.0.0 → 1.1.0) |
-| `feat!:` / `BREAKING CHANGE:` | Major (1.0.0 → 2.0.0) |
-
-Dry-run locally (needs `GITHUB_TOKEN` with `contents: write`):
-
-```bash
-GITHUB_TOKEN=ghp_... npx semantic-release --dry-run
-```
-
-### 2. CI passes → Semantic release runs
-
-`/.github/workflows/semantic-release.yml` triggers when CI completes successfully on `main`. It:
-
-- Bumps `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`
-- Prepends `public/CHANGELOG.md`
-- Pushes `chore(release): x.y.z [skip ci]`
-- Creates git tag **`vX.Y.Z`** and a **GitHub Release** with notes from your commits
-
-Config: [`release.config.cjs`](../release.config.cjs). Workflow: [`.github/workflows/semantic-release.yml`](../.github/workflows/semantic-release.yml).
-
-### 3. Tag push → Release builds all platforms
-
-`/.github/workflows/release.yml` triggers on every `v*` tag push and builds in parallel:
-
-| Runner | Artifacts |
-| --- | --- |
-| `macos-latest` | Universal `.dmg` (Apple Silicon + Intel) |
-| `ubuntu-22.04` | `.deb`, `.AppImage` |
-| `windows-latest` | `.msi`, NSIS `.exe` |
-
-Binaries are uploaded to the GitHub Release for that tag.
-
-### First-time setup
-
-If the repo has **no** `v*` tags yet, seed one matching your current version before relying on automation:
-
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-That tag push also triggers a release build if you want to validate the pipeline immediately.
-
-**Repo admins:** If branch protection blocks bot pushes, allow GitHub Actions to push release commits (ruleset exception) or set a `SEMANTIC_RELEASE_TOKEN` PAT and use it instead of `GITHUB_TOKEN` in the semantic-release workflow.
-
-**Manual trigger:** Actions → **Semantic release** → **Run workflow** (branch: `main`) after CI is green, to force a release check without a new push.
-
----
-
-## Manual release (without waiting for semantic-release)
-
-1. Ensure `src-tauri/tauri.conf.json` `version` matches the tag you want.
-2. Create and push a tag:
-
-   ```bash
-   git tag v1.0.0
-   git push origin v1.0.0
-   ```
-
-   — **or** go to **Actions → Release → Run workflow**, enter `v1.0.0`, and run.
-
-3. Wait for the three-platform matrix to finish; download assets from **Releases**.
-
----
+In **Actions → Release → Run workflow**, select the default branch and enter an existing tag such as `v1.1.0`. The app version in the tagged sources must match the tag. A user-pushed version tag also starts packaging. GitHub Actions needs write access to repository contents for releases and permission to push the version commit to `main`.
 
 ## macOS DMG reliability
 

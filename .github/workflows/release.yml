@@ -1,13 +1,5 @@
 name: Release
 
-# Builds installers for macOS, Linux, and Windows and uploads them to the
-# matching GitHub Release. Triggered when:
-#   1. A v* tag is pushed (automatic after semantic-release), or
-#   2. You run this workflow manually (Actions → Release → Run workflow).
-#
-# Signing secrets (TAURI_SIGNING_*) are optional. Without them, installers
-# still build and upload; only signed auto-update artifacts are skipped.
-
 on:
   push:
     tags:
@@ -18,24 +10,36 @@ on:
         description: "Existing Git tag to package (e.g. v1.0.2)."
         required: true
         type: string
-      ref:
-        description: "Git ref to build (e.g. main). Default: refs/tags/<tag> — use main to pick up fixes not yet on the tag."
-        required: false
+  workflow_call:
+    inputs:
+      tag:
         type: string
+        required: true
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PUBLIC_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   prepare:
     runs-on: ubuntu-latest
     outputs:
+      matrix: ${{ steps.release.outputs.matrix }}
+      sha: ${{ steps.release.outputs.sha }}
+      tag: ${{ steps.release.outputs.tag }}
       release_id: ${{ steps.release.outputs.id }}
     steps:
+      - uses: actions/checkout@v6
       - name: Resolve or create the release
         id: release
         env:
@@ -44,25 +48,27 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.+-]+)?$ ]]
-          if ! id=$(gh release view "$TAG" --json databaseId --jq .databaseId); then
-            gh release create "$TAG" --verify-tag --draft --title "sshuttle UI ${TAG#v}" --generate-notes
-            id=$(gh release view "$TAG" --json databaseId --jq .databaseId)
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+          git fetch --depth=1 origin "refs/tags/$TAG"
+          sha=$(git rev-parse 'FETCH_HEAD^{commit}')
+          version=$(git show "$sha:src-tauri/tauri.conf.json" | jq -r .version)
+          [[ "v$version" == "$TAG" ]]
+          if ! gh release view "$TAG" --json databaseId >/dev/null; then
+            gh release create "$TAG" --verify-tag --draft --title "sshuttle UI $version" --generate-notes
           fi
-          echo "id=$id" >> "$GITHUB_OUTPUT"
+          release=$(gh release view "$TAG" --json tagName,databaseId,assets)
+          matrix=$(python3 scripts/release-packages.py "$TAG" <<< "$release")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "id=$(jq -r .databaseId <<< "$release")" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: prepare
+    if: needs.prepare.outputs.matrix != '{"include":[]}'
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - platform: macos-latest
-            tauriArgs: --config src-tauri/tauri.ci.conf.json --target universal-apple-darwin
-          - platform: ubuntu-22.04
-            tauriArgs: --config src-tauri/tauri.ci.conf.json
-          - platform: windows-latest
-            tauriArgs: --config src-tauri/tauri.ci.conf.json --target x86_64-pc-windows-msvc --bundles nsis
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
 
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 120
@@ -70,7 +76,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && (inputs.ref != '' && inputs.ref || format('refs/tags/{0}', inputs.tag)) || github.ref }}
+          ref: ${{ needs.prepare.outputs.sha }}
 
       - name: Clean stale DMG mounts (macOS)
         if: runner.os == 'macOS'
@@ -160,5 +166,33 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ steps.tauri_ci.outputs.signing_enabled == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         with:
           projectPath: .
-          args: ${{ matrix.tauriArgs }}
+          args: --config src-tauri/tauri.ci.conf.json ${{ matrix.args }}
           releaseId: ${{ needs.prepare.outputs.release_id }}
+
+
+  finalize:
+    needs: [prepare, publish]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify the full package set and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          release=$(gh release view "$TAG" --json tagName,assets,isDraft)
+          python3 scripts/release-packages.py "$TAG" --verify <<< "$release"
+          if [[ $(jq -r .isDraft <<< "$release") == true ]]; then
+            if [[ "$TAG" == *-* ]]; then
+              gh release edit "$TAG" --draft=false --prerelease --latest=false
+            else
+              latest=$(gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
+              newest=$(printf '%s\n' "$TAG" "$latest" | sort -V | tail -1)
+              gh release edit "$TAG" --draft=false --latest="$([[ "$newest" == "$TAG" ]] && echo true || echo false)"
+            fi
+          fi

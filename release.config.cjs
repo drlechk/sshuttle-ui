@@ -6,7 +6,7 @@
  *
  * Flow: push to main → analyze commits since last git tag → bump semver,
  * update manifests, prepend public/CHANGELOG.md, push chore(release) commit,
- * create Git tag + GitHub Release → tag push triggers `.github/workflows/release.yml`
+ * create Git tag + draft release → call `.github/workflows/release.yml`
  * (Tauri binaries for macOS / Linux / Windows attach to that release).
  */
 module.exports = {
@@ -62,6 +62,7 @@ module.exports = {
     [
       "@semantic-release/github",
       {
+        draftRelease: true,
         successComment: false,
         failComment: false,
         releasedLabels: false,

@@ -1,5 +1,7 @@
 # sshuttle UI
 
+**[Download the latest desktop release for macOS, Linux or Windows](https://github.com/drlechk/sshuttle-ui/releases/latest)**
+
 ### Tired of running plain `sshuttle` from a terminal?
 
 You know the routine:
@@ -22,9 +24,9 @@ That's what this is.
 
 > A modern desktop client that drives **[sshuttle](https://github.com/sshuttle/sshuttle)** the way Tailscale or Mullvad drives WireGuard — profiles, routes, DNS, live throughput, system tray, and sane defaults. Every host you can already SSH into becomes a one-click VPN, with no server-side install and no userland network drivers.
 
-<!-- Badges: replace OWNER/REPO with your fork or fill in once published -->
+
 <p>
-  <a href="../../actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/OWNER/REPO/ci.yml?branch=main&label=CI"></a>
+  <a href="https://github.com/drlechk/sshuttle-ui/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/drlechk/sshuttle-ui/ci.yml?branch=main&label=CI"></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows%20x64-blue">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Stack" src="https://img.shields.io/badge/stack-Tauri%202%20%2B%20React%20%2B%20Rust-orange">
@@ -78,7 +80,7 @@ That's what this is.
    - Debian/Ubuntu: `sudo apt install sshuttle`
    - Fedora/RHEL: `sudo dnf install sshuttle`
    - From source: `pipx install sshuttle`
-2. Download the installer for your OS from **[Releases](../../releases)**.
+2. Download the installer for your OS from **[the latest release](https://github.com/drlechk/sshuttle-ui/releases/latest)**.
 3. Launch the app, create a profile, click **Connect**.
 
 About shows the version reported by the bundled sshuttle executable. Linux and development runs outside the macOS bundle search the system for sshuttle.
@@ -86,7 +88,7 @@ About shows the version reported by the bundled sshuttle executable. Linux and d
 ### As a contributor
 
 ```bash
-git clone https://github.com/OWNER/REPO.git sshuttle-ui
+git clone https://github.com/drlechk/sshuttle-ui.git sshuttle-ui
 cd sshuttle-ui
 npm install
 npm run app:dev          # Vite + Tauri with hot reload
@@ -300,10 +302,8 @@ For signing and the CI release flow, see **[`docs/DISTRIBUTION.md`](docs/DISTRIB
 Releases are fully automated on `main`:
 
 1. **Push a [Conventional Commit](https://www.conventionalcommits.org/)** — e.g. `feat: …` or `fix: …` (chore/docs-only commits do not release).
-2. **CI passes** → the **Semantic release** workflow bumps semver, updates `public/CHANGELOG.md`, creates tag `vX.Y.Z`, and opens a GitHub Release with notes.
-3. **Tag push** → the **Release** workflow builds macOS / Linux / Windows installers and attaches them to that release.
-
-The repo is seeded at **`v1.0.0`**. The next `fix:` → `v1.0.1`, next `feat:` → `v1.1.0`.
+2. After CI passes on `main`, semantic-release prepares the version, changelog, tag and release notes.
+3. The packaging workflow builds missing installers from that tag and publishes once all eight files are uploaded. macOS uses one universal DMG for Intel and Apple Silicon. Linux provides DEB, RPM and AppImage for x86-64 and ARM64. Windows uses an x64 NSIS installer with the bundled WinDivert driver.
 
 Details, signing, and manual overrides: **[`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md)**.
 

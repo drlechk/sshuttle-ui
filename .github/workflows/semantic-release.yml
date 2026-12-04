@@ -25,7 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     # For workflow_run, only continue when CI is green.
     # For manual runs, only allow dispatches started from main.
-    if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') || (github.event_name == 'workflow_dispatch' && github.ref_name == 'main') }}
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref_name == 'main') }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
@@ -46,7 +48,32 @@ jobs:
       - name: Install JS deps
         run: npm ci
 
+      - name: Check that the tested commit is still the tip of main
+        id: head
+        run: |
+          git fetch origin main
+          echo "current=$([[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
       - name: Run semantic-release
+        if: steps.head.outputs.current == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx semantic-release
+
+      - name: Find the release for this version
+        id: version
+        if: steps.head.outputs.current == 'true'
+        run: |
+          set -euo pipefail
+          tag="v$(node -p "require('./package.json').version")"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+
+  packages:
+    needs: release
+    if: needs.release.outputs.tag != ''
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
+    secrets: inherit
