@@ -7,8 +7,10 @@ import socket
 import subprocess
 import sys
 
+from sshuttle import helpers
 from tunnel import FirewallClient, destination
 
+helpers.verbose = 2
 root = Path(sys.executable).parent
 assert ctypes.windll.shell32.IsUserAnAdmin(), "Run the native driver check on an elevated test runner"
 assert sys.maxsize > 2**32
