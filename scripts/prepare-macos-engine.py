@@ -78,7 +78,7 @@ exec "${0%/*}/python3.13" -IB -c 'import sys; sys.argv.pop(0); from sshuttle.cmd
     darwin_arch = "arm64" if arch == "aarch64" else arch
     min_os = "11.0" if arch == "aarch64" else "10.15"
     env = dict(os.environ, CC="/usr/bin/clang", CFLAGS=f"-O2 -arch {darwin_arch}",
-               MACOSX_DEPLOYMENT_TARGET=min_os)
+               MACOSX_DEPLOYMENT_TARGET=min_os, ac_cv_func_malloc_0_nonnull="yes")
     sources = work / "sshpass-1.10"
     subprocess.run(["./configure", f"--host={arch}-apple-darwin"], cwd=sources, env=env, check=True,
                    stdout=subprocess.DEVNULL)

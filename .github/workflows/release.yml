@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "GitHub Release tag (e.g. v1.0.2). Created/updated by tauri-action if missing."
+        description: "Existing Git tag to package (e.g. v1.0.2)."
         required: true
         type: string
       ref:
@@ -27,11 +27,32 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.release.outputs.id }}
+    steps:
+      - name: Resolve or create the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.+-]+)?$ ]]
+          if ! id=$(gh release view "$TAG" --json databaseId --jq .databaseId); then
+            gh release create "$TAG" --verify-tag --draft --title "sshuttle UI ${TAG#v}" --generate-notes
+            id=$(gh release view "$TAG" --json databaseId --jq .databaseId)
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
   publish:
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -50,22 +71,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && (inputs.ref != '' && inputs.ref || format('refs/tags/{0}', inputs.tag)) || github.ref }}
-
-      - name: Resolve release tag
-        id: meta
-        shell: bash
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag }}"
-          else
-            TAG="${GITHUB_REF_NAME}"
-          fi
-          if [[ ! "$TAG" =~ ^v ]]; then
-            echo "::error::Expected tag like v1.0.0, got: $TAG"
-            exit 1
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "Building release $TAG on ${{ matrix.platform }}"
 
       - name: Clean stale DMG mounts (macOS)
         if: runner.os == 'macOS'
@@ -142,9 +147,12 @@ jobs:
             echo "::notice::Unsigned release build — updater plugin omitted, signing env not passed to tauri build."
           fi
 
-      # Semantic-release creates the GitHub Release + changelog notes when the
-      # tag is pushed. Only pass tagName here so tauri-action uploads installers
-      # without overwriting the release title or body.
+      # Darwin malloc(0) returns a freeable pointer. Supply the configure
+      # result for tagged sources when Intel binaries cannot run on the runner.
+      - name: Configure macOS cross compilation
+        if: runner.os == 'macOS'
+        run: echo "ac_cv_func_malloc_0_nonnull=yes" >> "$GITHUB_ENV"
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -153,4 +161,4 @@ jobs:
         with:
           projectPath: .
           args: ${{ matrix.tauriArgs }}
-          tagName: ${{ steps.meta.outputs.tag }}
+          releaseId: ${{ needs.prepare.outputs.release_id }}
