@@ -18,12 +18,13 @@ targets = [
     ("windows-latest", "--target x86_64-pc-windows-msvc --bundles nsis",
      [prefix + "x64-setup.exe"]),
 ]
-for runner, deb_arch, rpm_arch in [
-    ("ubuntu-22.04", "amd64", "x86_64"), ("ubuntu-22.04-arm", "arm64", "aarch64")
+for runner, deb_arch, rpm_arch, appimage_arch in [
+    ("ubuntu-22.04", "amd64", "x86_64", "amd64"),
+    ("ubuntu-22.04-arm", "arm64", "aarch64", "aarch64"),
 ]:
     targets.append((runner, "--bundles deb,rpm,appimage", [
         prefix + deb_arch + ".deb", f"sshuttle.UI-{version}-1.{rpm_arch}.rpm",
-        prefix + deb_arch + ".AppImage",
+        prefix + appimage_arch + ".AppImage",
     ]))
 
 include = []
