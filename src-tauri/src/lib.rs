@@ -74,9 +74,11 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let handle = app.handle().clone();
+            if update_cmd::updater_configured(&handle) {
+                handle.plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
 
             // Wire tauri-specta typed events into this app handle so
             // backend `RuntimeEvent::Foo.emit(&handle)?` calls reach

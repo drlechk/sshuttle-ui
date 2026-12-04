@@ -1,5 +1,5 @@
 use serde::Serialize;
-use tauri_plugin_updater::UpdaterExt;
+use tauri_plugin_updater::{Updater, UpdaterExt};
 
 use crate::error::{AppError, AppResult};
 
@@ -41,12 +41,24 @@ pub fn app_version_info(app: tauri::AppHandle) -> AppResult<AppVersionInfo> {
     build_app_version_info(&app)
 }
 
+pub(crate) fn updater_configured(app: &tauri::AppHandle) -> bool {
+    app.config().plugins.0.contains_key("updater")
+}
+
+fn updater(app: &tauri::AppHandle) -> Result<Updater, String> {
+    // UpdaterExt requires the plugin's managed state to exist.
+    if !updater_configured(app) {
+        return Err("No updater is configured for this build.".into());
+    }
+    app.updater().map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn check_for_update(app: tauri::AppHandle) -> AppResult<UpdateCheckResult> {
     let current_version = app.package_info().version.to_string();
 
-    let updater = match app.updater() {
+    let updater = match updater(&app) {
         Ok(u) => u,
         Err(e) => {
             return Ok(UpdateCheckResult {
@@ -54,7 +66,7 @@ pub async fn check_for_update(app: tauri::AppHandle) -> AppResult<UpdateCheckRes
                 current_version,
                 new_version: None,
                 notes: None,
-                disabled_reason: Some(e.to_string()),
+                disabled_reason: Some(e),
             });
         }
     };
@@ -87,9 +99,7 @@ pub async fn check_for_update(app: tauri::AppHandle) -> AppResult<UpdateCheckRes
 #[tauri::command]
 #[specta::specta]
 pub async fn install_update(app: tauri::AppHandle) -> AppResult<()> {
-    let updater = app
-        .updater()
-        .map_err(|e| AppError::Io(std::io::Error::other(e.to_string())))?;
+    let updater = updater(&app).map_err(AppError::Other)?;
     let Some(update) = updater
         .check()
         .await
