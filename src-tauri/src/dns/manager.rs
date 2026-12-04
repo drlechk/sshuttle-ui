@@ -70,7 +70,11 @@ pub fn flush_dns_cache() -> AppResult<String> {
 
     #[cfg(target_os = "windows")]
     {
-        Command::new("ipconfig").arg("/flushdns").status()?;
+        use std::os::windows::process::CommandExt;
+        Command::new("ipconfig")
+            .creation_flags(0x08000000)
+            .arg("/flushdns")
+            .status()?;
         return Ok("Ran `ipconfig /flushdns`".into());
     }
 

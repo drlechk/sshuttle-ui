@@ -83,3 +83,56 @@ jobs:
 
       - name: Debug build (link smoke test)
         run: cargo build --manifest-path src-tauri/Cargo.toml
+
+  windows-x64:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - run: npm ci
+      - name: Build standalone installer
+        run: npm run app:build -- --target x86_64-pc-windows-msvc --bundles nsis
+      - name: Check Windows profile launch arguments
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib windows_preview_uses_bundled_ssh_for_saved_sudo_profiles
+      - name: Install and verify native runtime
+        shell: pwsh
+        run: |
+          $setup = Get-Item 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe'
+          $installDir = Join-Path $env:ProgramFiles 'sshuttle UI CI'
+          $install = Start-Process $setup.FullName -ArgumentList "/S /D=$installDir" -Wait -PassThru
+          if ($install.ExitCode) { throw "Installer exited with $($install.ExitCode)" }
+          $runtime = Join-Path $installDir 'windows-runtime'
+          $driver = Join-Path $runtime 'packages/pydivert/windivert_dll/WinDivert64.sys'
+          if ((Get-AuthenticodeSignature $driver).Status -ne 'Valid') { throw 'WinDivert signature check failed' }
+          & "$runtime/python.exe" -IB scripts/check-windows-engine.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:SSHUTTLE_UI_SSH_ASKPASS = '1'
+          $env:SSHUTTLE_UI_INTERACTIVE = '0'
+          $env:SSHPASS = 'ci-fixture'
+          $answer = & "$installDir/sshuttle-ui.exe" 'fixture@localhost password:' | Out-String
+          if ($answer.Trim() -ne 'ci-fixture') { throw 'Packaged SSH askpass failed' }
+          Remove-Item Env:SSHUTTLE_UI_SSH_ASKPASS, Env:SSHUTTLE_UI_INTERACTIVE, Env:SSHPASS
+          $ui = Start-Process "$installDir/sshuttle-ui.exe" -PassThru
+          try {
+            if (!$ui.WaitForInputIdle(30000) -or $ui.HasExited) { throw 'Desktop app failed to start' }
+          } finally {
+            if (!$ui.HasExited) { $ui.CloseMainWindow() | Out-Null }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sshuttle-ui-windows-x64
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error

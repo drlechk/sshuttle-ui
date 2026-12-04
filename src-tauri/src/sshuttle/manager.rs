@@ -70,18 +70,25 @@ pub struct SshuttleManager {
     app: AppHandle,
 }
 
+pub struct LaunchOptions {
+    pub sudo: bool,
+    pub interactive: bool,
+}
+
 struct RunningProcess {
     child: Child,
     cancel: CancellationToken,
     _readers: Vec<JoinHandle<()>>,
     /// Whether this session was launched via `sudo`. Drives whether
     /// `stop()` needs to elevate when killing the privileged child.
+    #[cfg(unix)]
     sudo: bool,
     /// PID(s) of the actual sshuttle process(es) we observed in the
     /// host process table shortly after spawn — captured so `stop()`
     /// can target them directly instead of relying on signal
     /// propagation through `sudo`. Empty until the post-spawn scan
     /// completes (~500ms after start).
+    #[cfg(unix)]
     tracked_pids: Arc<RwLock<Vec<u32>>>,
     /// `connection_history` row id for the current session, populated
     /// from `start()`. Used to call `record_end` when the session ends.
@@ -137,7 +144,7 @@ impl SshuttleManager {
         config: &SshuttleConfig,
         profile_id: Option<&str>,
         profile_name: Option<&str>,
-        sudo: bool,
+        launch: LaunchOptions,
         saved_password: Option<String>,
         history_id: Option<i64>,
     ) -> AppResult<ConnectionState> {
@@ -149,7 +156,7 @@ impl SshuttleManager {
         let bin = super::resolver::find_sshuttle().ok_or(AppError::SshuttleMissing)?;
 
         // Resolve sshpass when the profile uses password auth.
-        let sshpass_bin = if matches!(config.auth, SshAuth::Password) {
+        let sshpass_bin = if !cfg!(windows) && matches!(config.auth, SshAuth::Password) {
             let p = super::resolver::find_in_known_dirs("sshpass").ok_or_else(|| {
                 AppError::Invalid(
                     "sshpass not found. Install it for non-interactive password auth: \
@@ -176,6 +183,7 @@ impl SshuttleManager {
             sshpass_bin: sshpass_bin.clone(),
         };
 
+        let sudo = launch.sudo && cfg!(unix) && !cfg!(target_os = "macos");
         let mut cmd: Command;
         if sudo {
             // Pre-flight: refuse to spawn unless sudo creds are cached.
@@ -199,7 +207,28 @@ impl SshuttleManager {
         } else {
             cmd = Command::new(&bin);
         }
-        cmd.args(config.build_args_with(&ctx))
+        if cfg!(target_os = "macos") && super::resolver::bundled_bin_dir().is_some() {
+            cmd.env("SSHUTTLE_UI_FIREWALL_HELPER", std::env::current_exe()?);
+            cmd.env_remove("SSHUTTLE_UI_FIREWALL_INTERACTIVE");
+            if launch.interactive {
+                cmd.env("SSHUTTLE_UI_FIREWALL_INTERACTIVE", "1");
+            }
+        }
+        #[cfg(windows)]
+        {
+            cmd.creation_flags(0x08000000) // CREATE_NO_WINDOW
+                .env(
+                    "SSHUTTLE_UI_INTERACTIVE",
+                    if launch.interactive { "1" } else { "0" },
+                )
+                .env("SSH_ASKPASS", std::env::current_exe()?)
+                .env("SSH_ASKPASS_REQUIRE", "force")
+                .env("SSHUTTLE_UI_SSH_ASKPASS", "1")
+                .env_remove("SSHPASS")
+                .env_remove("SSHUTTLE_ARGS");
+        }
+        cmd.args(super::resolver::engine_prefix())
+            .args(config.build_args_with(&ctx))
             // Augment PATH so sshuttle's own child invocations (ssh, python3,
             // sshpass) resolve correctly even when the .app inherits a bare
             // PATH from the macOS Finder / Dock.
@@ -208,6 +237,10 @@ impl SshuttleManager {
             .stderr(Stdio::piped())
             .stdin(Stdio::null())
             .kill_on_drop(true);
+
+        #[cfg(windows)]
+        cmd.stdin(Stdio::piped())
+            .env("SSHUTTLE_UI_WATCH_STDIN", "1");
 
         // Pass the password via env so it never appears in argv or in any
         // log line. `sshpass -e` reads exactly this var.
@@ -218,13 +251,13 @@ impl SshuttleManager {
         // Snapshot existing sshuttle PIDs so we can pick out the new
         // ones we just spawned (and target them on stop()).
         #[cfg(unix)]
-        let pre_spawn_pids: Vec<u32> = super::process_scanner::scan_sshuttle_processes()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|p| p.pid)
-            .collect();
-        #[cfg(not(unix))]
-        let pre_spawn_pids: Vec<u32> = Vec::new();
+        let pre_spawn_pids = sudo.then(|| {
+            super::process_scanner::scan_sshuttle_processes()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|p| p.pid)
+                .collect::<Vec<_>>()
+        });
 
         // Mark the new state before spawning so the UI updates immediately.
         let started_at = Utc::now();
@@ -284,6 +317,7 @@ impl SshuttleManager {
             mgr_watch.wait_for_exit(cancel_watch).await;
         });
 
+        #[cfg(unix)]
         let tracked_pids = Arc::new(RwLock::new(Vec::<u32>::new()));
         {
             let mut guard = self.inner.lock().await;
@@ -291,7 +325,9 @@ impl SshuttleManager {
                 child,
                 cancel,
                 _readers: vec![h1, h2, h3],
+                #[cfg(unix)]
                 sudo,
+                #[cfg(unix)]
                 tracked_pids: tracked_pids.clone(),
                 history_id,
             });
@@ -302,7 +338,7 @@ impl SshuttleManager {
         // PID(s) so `stop()` can target them directly. We poll for up
         // to ~3s, which is generous since spawn is normally <100ms.
         #[cfg(unix)]
-        {
+        if let Some(pre_spawn_pids) = pre_spawn_pids {
             let pids_slot = tracked_pids.clone();
             tokio::spawn(async move {
                 for _ in 0..30 {
@@ -336,14 +372,32 @@ impl SshuttleManager {
         // Snapshot what we need BEFORE giving up the mutex. We can't
         // hold it across the kill chain because `wait_for_exit` may
         // need to re-acquire to clean up after the child exits.
+        #[cfg(unix)]
         let used_sudo = running.sudo;
         let history_id = running.history_id;
+        #[cfg(unix)]
         let tracked_pids: Vec<u32> = running.tracked_pids.read().clone();
         running.cancel.cancel();
         // Send SIGKILL to our direct child. When `sudo` was used this
         // is the sudo wrapper, and SIGKILL won't reach the privileged
         // child — the explicit kill chain below handles that case.
         // When `sudo` wasn't used, this *is* sshuttle and we're done.
+        #[cfg(unix)]
+        if !used_sudo {
+            if let Some(pid) = running.child.id() {
+                let _ = Command::new("/bin/kill")
+                    .arg("-INT")
+                    .arg(pid.to_string())
+                    .status()
+                    .await;
+                let _ = tokio::time::timeout(Duration::from_secs(3), running.child.wait()).await;
+            }
+        }
+        #[cfg(windows)]
+        {
+            drop(running.child.stdin.take());
+            let _ = tokio::time::timeout(Duration::from_secs(4), running.child.wait()).await;
+        }
         let _ = running.child.start_kill();
         let _ = running.child.wait().await;
         *guard = None;
@@ -355,19 +409,16 @@ impl SshuttleManager {
         // the kill ourselves, with the saved sudo password where
         // available so it works even after the cache TTL expires.
         #[cfg(unix)]
-        {
-            let saved_sudo_password: Option<String> = if used_sudo {
-                self.app
-                    .try_state::<std::sync::Arc<crate::state::AppState>>()
-                    .and_then(|s| {
-                        s.secrets
-                            .get(crate::commands::sudo::SUDO_PASSWORD_KEY)
-                            .ok()
-                            .flatten()
-                    })
-            } else {
-                None
-            };
+        if used_sudo {
+            let saved_sudo_password = self
+                .app
+                .try_state::<std::sync::Arc<crate::state::AppState>>()
+                .and_then(|s| {
+                    s.secrets
+                        .get(crate::commands::sudo::SUDO_PASSWORD_KEY)
+                        .ok()
+                        .flatten()
+                });
 
             // Step 1: target the PIDs we observed at spawn time, with
             // SIGTERM first (so sshuttle can run its own cleanup of

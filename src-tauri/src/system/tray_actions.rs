@@ -30,8 +30,10 @@ pub async fn connect_specific_profile(app: &AppHandle, profile_id: &str) -> AppR
         return Err(crate::error::AppError::AlreadyRunning);
     }
     let profile = crate::storage::profiles::ProfileRepo::new(&state.db).get(profile_id)?;
-    if profile.config.sudo
-        && !crate::commands::sudo::sudo_authenticate(None, false, state.clone()).await?
+    if cfg!(unix)
+        && !cfg!(target_os = "macos")
+        && profile.config.sudo
+        && !crate::commands::sudo::sudo_authenticate(None, false, None, state.clone()).await?
     {
         return Err(crate::error::AppError::Invalid(
             "Open the app and connect this profile to authenticate sudo.".into(),
@@ -54,7 +56,10 @@ pub async fn connect_specific_profile(app: &AppHandle, profile_id: &str) -> AppR
             &profile.config,
             Some(&profile.id),
             Some(&profile.name),
-            profile.config.sudo,
+            crate::sshuttle::manager::LaunchOptions {
+                sudo: profile.config.sudo,
+                interactive: true,
+            },
             saved_password,
             Some(history_id),
         )

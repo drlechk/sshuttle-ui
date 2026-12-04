@@ -214,6 +214,7 @@ export interface DnsDiagnostics {
 export interface EnvironmentReport {
   sshuttle_path: string | null;
   sshuttle_version: string | null;
+  sshuttle_bundled: boolean;
   os: string;
   arch: string;
   data_dir: string;

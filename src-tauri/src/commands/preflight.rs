@@ -66,18 +66,16 @@ pub async fn preflight_profile(
     if !skipped_ssh_probe {
         let target = build_ssh_target(&profile.config);
         let ssh_bin = find_in_known_dirs("ssh").unwrap_or_else(|| "ssh".into());
-        let output = tokio::process::Command::new(&ssh_bin)
-            .args([
-                "-o",
-                "BatchMode=yes",
-                "-o",
-                "StrictHostKeyChecking=accept-new",
-                "-o",
-                "ConnectTimeout=8",
-                "-T",
-                &target,
-                "true",
-            ])
+        let mut ssh = tokio::process::Command::new(&ssh_bin);
+        #[cfg(windows)]
+        ssh.creation_flags(0x08000000);
+        ssh.args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]);
+        ssh.args(profile.config.ssh_options());
+        if let Some(port) = profile.config.port {
+            ssh.arg("-p").arg(port.to_string());
+        }
+        let output = ssh
+            .args(["-T", "--", &target, "true"])
             .env("PATH", extended_path())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

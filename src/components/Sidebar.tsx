@@ -1,3 +1,5 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { platform } from "@tauri-apps/plugin-os";
 import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import {
@@ -50,7 +52,8 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        "flex shrink-0 flex-col border-r border-ink-800 bg-ink-950/80 py-4 transition-[width] duration-200 light:border-ink-200 light:bg-white",
+        "flex shrink-0 flex-col border-r border-ink-800 bg-ink-950/80 pb-4 transition-[width] duration-200 light:border-ink-200 light:bg-white",
+        isTauri() && platform() === "macos" ? "pt-11" : "pt-4",
         collapsed ? "w-[72px]" : "w-56",
       )}
     >

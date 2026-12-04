@@ -16,18 +16,58 @@ const FALLBACK_DIRS: &[&str] = &[
     "/snap/bin",
 ];
 
-/// Find the `sshuttle` binary, falling back to a list of common install
-/// directories when the inherited `PATH` is too sparse to find it.
-pub fn find_sshuttle() -> Option<PathBuf> {
-    if let Ok(p) = which::which("sshuttle") {
-        return Some(p);
+/// Paths inside the installed .app depend on its current location, including
+/// when Finder runs it from a disk image. Dev binaries use system tools.
+pub fn bundled_bin_dir() -> Option<PathBuf> {
+    if cfg!(windows) {
+        return Some(
+            std::env::current_exe()
+                .ok()?
+                .parent()?
+                .join("windows-runtime"),
+        );
     }
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let exe = std::env::current_exe().ok()?;
+    let macos = exe.parent()?;
+    if macos.file_name()? != "MacOS" || macos.parent()?.file_name()? != "Contents" {
+        return None;
+    }
+    Some(
+        macos
+            .parent()?
+            .join("Resources/engine")
+            .join(std::env::consts::ARCH)
+            .join("bin"),
+    )
+}
+
+pub fn find_sshuttle() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        let path = bundled_bin_dir()?.join("python.exe");
+        path.is_file().then_some(path)
+    }
+    #[cfg(not(windows))]
     find_in_known_dirs("sshuttle")
 }
 
 /// Same idea but for any binary name (used when spawning sshuttle so its
 /// child processes — ssh, python — also resolve reliably).
 pub fn find_in_known_dirs(name: &str) -> Option<PathBuf> {
+    #[cfg(windows)]
+    if name == "ssh" {
+        let path = bundled_bin_dir()?.join("ssh.exe");
+        return path.is_file().then_some(path);
+    }
+    if matches!(name, "sshuttle" | "sshpass") {
+        if let Some(dir) = bundled_bin_dir() {
+            let path = dir.join(name);
+            return path.is_file().then_some(path);
+        }
+    }
     if let Ok(p) = which::which(name) {
         return Some(p);
     }
@@ -52,6 +92,32 @@ pub fn find_in_known_dirs(name: &str) -> Option<PathBuf> {
 /// install directories, regardless of how the GUI was launched.
 /// Returns `current PATH:fallbacks…` with the current PATH first so the
 /// user's shell setup wins.
+#[cfg(windows)]
+pub fn extended_path() -> String {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let dirs = bundled_bin_dir()
+        .into_iter()
+        .chain(std::env::split_paths(&path));
+    std::env::join_paths(dirs)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Arguments before the regular sshuttle options. Windows uses the isolated
+/// interpreter directly so disconnect controls the actual tunnel process.
+pub fn engine_prefix() -> Vec<String> {
+    #[cfg(windows)]
+    if let Some(dir) = bundled_bin_dir() {
+        return vec![
+            "-IB".into(),
+            dir.join("tunnel.py").to_string_lossy().into_owned(),
+        ];
+    }
+    Vec::new()
+}
+
+#[cfg(not(windows))]
 pub fn extended_path() -> String {
     let mut parts: Vec<String> = std::env::var("PATH")
         .ok()

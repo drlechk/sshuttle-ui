@@ -12,6 +12,7 @@ use crate::state::AppState;
 pub struct EnvironmentReport {
     pub sshuttle_path: Option<String>,
     pub sshuttle_version: Option<String>,
+    pub sshuttle_bundled: bool,
     pub os: String,
     pub arch: String,
     pub data_dir: String,
@@ -20,33 +21,43 @@ pub struct EnvironmentReport {
 #[tauri::command]
 #[specta::specta]
 pub fn environment(state: State<'_, Arc<AppState>>) -> AppResult<EnvironmentReport> {
+    Ok(build_environment_report(&state))
+}
+
+pub(super) fn build_environment_report(state: &AppState) -> EnvironmentReport {
     let sshuttle_path = crate::sshuttle::find_sshuttle().map(|p| p.to_string_lossy().to_string());
 
     let sshuttle_version = sshuttle_path.as_ref().and_then(|p| {
-        std::process::Command::new(p)
+        let mut cmd = std::process::Command::new(p);
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x08000000);
+        cmd.args(crate::sshuttle::resolver::engine_prefix())
             .arg("--version")
             .env("PATH", crate::sshuttle::extended_path())
             .output()
             .ok()
-            .map(|o| {
+            .filter(|o| o.status.success())
+            .and_then(|o| {
                 let stdout = String::from_utf8_lossy(&o.stdout);
                 let stderr = String::from_utf8_lossy(&o.stderr);
                 stdout
                     .lines()
                     .chain(stderr.lines())
-                    .next()
-                    .unwrap_or("")
-                    .to_string()
+                    .map(str::trim)
+                    .find(|line| !line.is_empty())
+                    .map(str::to_owned)
             })
     });
 
-    Ok(EnvironmentReport {
+    EnvironmentReport {
+        sshuttle_bundled: sshuttle_path.is_some()
+            && crate::sshuttle::resolver::bundled_bin_dir().is_some(),
         sshuttle_path,
         sshuttle_version,
         os: std::env::consts::OS.to_string(),
         arch: std::env::consts::ARCH.to_string(),
         data_dir: state.data_dir.to_string_lossy().to_string(),
-    })
+    }
 }
 
 #[tauri::command]

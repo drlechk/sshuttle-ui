@@ -25,7 +25,7 @@ That's what this is.
 <!-- Badges: replace OWNER/REPO with your fork or fill in once published -->
 <p>
   <a href="../../actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/OWNER/REPO/ci.yml?branch=main&label=CI"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows%20(WSL)-blue">
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows%20x64-blue">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Stack" src="https://img.shields.io/badge/stack-Tauri%202%20%2B%20React%20%2B%20Rust-orange">
 </p>
@@ -74,15 +74,14 @@ That's what this is.
 
 ### As a user
 
-1. Install **[sshuttle](https://github.com/sshuttle/sshuttle)** itself:
-   - macOS: `brew install sshuttle`
+1. On macOS, the installer includes sshuttle, its Python runtime, and sshpass. The Windows x64 setup includes the native tunnel engine, OpenSSH and an offline WebView2 installer. On Linux, install **[sshuttle](https://github.com/sshuttle/sshuttle)**:
    - Debian/Ubuntu: `sudo apt install sshuttle`
    - Fedora/RHEL: `sudo dnf install sshuttle`
    - From source: `pipx install sshuttle`
 2. Download the installer for your OS from **[Releases](../../releases)**.
 3. Launch the app, create a profile, click **Connect**.
 
-The app searches `PATH` plus common install dirs (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, …) so Homebrew binaries are found even when launched from the Dock.
+About shows the version reported by the bundled sshuttle executable. Linux and development runs outside the macOS bundle search the system for sshuttle.
 
 ### As a contributor
 
@@ -106,7 +105,7 @@ npm run dev              # http://localhost:1420
 | Node.js | ≥22.14 | `node --version` (semantic-release / toolchain baseline) |
 | Rust | stable | `rustup default stable` |
 | Tauri 2 system deps | per-OS | [official prerequisites](https://v2.tauri.app/start/prerequisites/) |
-| sshuttle | any | Required at runtime; not bundled |
+| sshuttle | any | Required for development runs outside the macOS app bundle and on other platforms |
 
 ## Architecture
 
@@ -132,7 +131,7 @@ npm run dev              # http://localhost:1420
 │    cancel token)                                        notifications│ │
 │         │                                                           │  │
 │         ▼                                                           │  │
-│   sshuttle (subprocess; with `sudo -E -n` when elevation needed)    │  │
+│   sshuttle (macOS elevates only the firewall manager)             │  │
 └────────────────────────────────────────────────────────────────────────┘
                                     │
                                     ▼
@@ -163,7 +162,7 @@ RuntimeEvent ::= Phase | Log | Stats | NetworkChanged | OrphansDetected
 ### Architectural decisions worth knowing (the "not"s)
 
 - **Tauri 2, not Electron** — ~10× smaller bundles and Rust-side OS access without a Node sidecar.
-- **sshuttle resolved from `PATH`, not bundled** — packaging Python + sshuttle would bloat installers and break user upgrades.
+- **Standalone macOS app** — the macOS packaging hook assembles checksum-pinned sshuttle, Python and sshpass components. The app resolves them relative to its own bundle.
 - **SQLite, not flat JSON** — we need transactional history and indexed queries (heatmap, `sort_order`).
 - **Single managed sshuttle process, not a pool** — multi-tunnel needs a broader rethink (per-tunnel tray entries, route conflict resolution); deferred to v2.
 - **Soft kill-switch overlay, not OS firewall rules** — true kill-switch requires per-OS firewall code (pf / nftables / WFP); deferred.
@@ -176,8 +175,8 @@ This is a VPN-class tool — be explicit about trust.
 
 | Surface | What we do | What you should know |
 |---|---|---|
-| **Privilege escalation** | When a profile needs elevation, the app prompts in-app, runs `sudo -S -v` to prime the sudo cache, then spawns `sshuttle` with `sudo -E -n`. We refuse to spawn if the cache isn't primed (avoids `fw: fatal: You must have root privileges`). | The saved sudo password (optional) lives in the OS keychain only and never appears in argv. macOS users can enable Touch ID for sudo via `pam_tid.so` — see in-app Settings ▸ Touch ID hint. |
-| **SSH passwords** | Stored per-profile in the OS keychain under key `profile-pwd-<id>`. Passed to `sshpass -e` via `SSHPASS` env var so they never touch argv or logs. | Requires `sshpass` for non-interactive password auth. Prefer agent or key auth where you can. |
+| **Privilege escalation** | On macOS, sshuttle and SSH run as the signed-in user and use that user’s SSH configuration, agent and known hosts. A helper displays sudo’s authentication prompts and starts only the bundled firewall manager with administrator privileges. On Linux, profiles can opt into a sudo-wrapped client. | Only account password prompts support saving to the OS keychain. Smart card PINs are entered for each challenge. macOS users can enable Touch ID for sudo via `pam_tid.so` — see in-app Settings ▸ Touch ID hint. |
+| **SSH passwords** | Stored per-profile in the OS keychain under key `profile-pwd-<id>`. Passed to `sshpass -e` via `SSHPASS` env var so they never touch argv or logs. | The macOS bundle includes `sshpass` for non-interactive password auth. Prefer agent or key auth where you can. |
 | **Process lifecycle** | App exit triggers `RunEvent::ExitRequested` which gracefully stops sshuttle (3s bound). On Unix, we also scan for and reap any orphaned privileged children (because `SIGKILL` on `sudo` does not propagate). | Force-kill panic button uses `TERM → KILL` and can elevate with the saved sudo password. |
 | **Network checks** | Preflight uses the selected SSH profile. The DNS tool resolves the hostname you enter. | Opening the dashboard or diagnostics and exporting a support bundle use local data. |
 | **Local data** | SQLite DB (profiles, history, settings) at the platform data dir under `io.sshuttle.ui`. World-readable file mode by default; plain SQLite, no at-rest encryption — sensitive secrets are *not* in the DB. | Back up the data dir to migrate machines; reset by deleting it. The Diagnostics page shows the exact path. |
@@ -250,7 +249,21 @@ sshuttle-ui/
 
 ## Building installers
 
-The default `npm run app:build` produces native bundles on the host OS — `.app`/`.dmg` on macOS, `.deb`/`.AppImage` on Linux, `.msi`/`.exe` on Windows. CI runners do this per-platform on git tags matching `v*`.
+The default `npm run app:build` produces native bundles on the host OS — `.app`/`.dmg` on macOS, `.deb`/`.AppImage` on Linux, `.exe` on Windows x64. CI runners do this per-platform on git tags matching `v*`.
+
+### Standalone installer for Windows x64
+
+Build on Windows with Node.js 22.14 or newer, Python 3 for staging, Rust stable (MSVC), and Visual Studio C++ Build Tools with the Windows SDK. The first build downloads the pinned engine components and Microsoft's offline WebView2 installer.
+
+```powershell
+rustup target add x86_64-pc-windows-msvc
+npm ci
+npm run app:build -- --target x86_64-pc-windows-msvc --bundles nsis
+```
+
+The installer is under `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`. It installs into Program Files and carries the embedded Python runtime, sshuttle, portable OpenSSH client, pydivert, WinDivert x64 DLL and signed driver. The remote SSH host still needs Python as required by sshuttle. **About** reports the packaged sshuttle version.
+
+Launch the app normally and approve the firewall worker's Windows prompt when connecting. SSH keys and known hosts belong to the signed-in user. WinDivert supports TCP over IPv4. DNS stays local, and IPv6 and UDP traffic follow the normal Windows routes. Choose **Keep running in tray** when closing the window to keep the tunnel active. Right-click the notification icon to connect, disconnect, open the window, or quit.
 
 <details>
 <summary>Specific bundle formats / cross-arch / icon regeneration</summary>
@@ -260,7 +273,7 @@ Choose specific bundles:
 ```bash
 npm run build && npx tauri build --bundles dmg,app          # macOS
 npm run build && npx tauri build --bundles deb,appimage     # Linux
-npm run build && npx tauri build --bundles msi,nsis         # Windows
+npm run app:build -- --target x86_64-pc-windows-msvc --bundles nsis  # Windows x64
 ```
 
 Build for a specific Rust target on the same OS family (e.g. Apple Silicon vs Intel):
@@ -301,7 +314,7 @@ Details, signing, and manual overrides: **[`docs/DISTRIBUTION.md`](docs/DISTRIBU
 | **macOS 11+** | ✅ Tier 1 | Tested on Apple Silicon and Intel; Touch ID for sudo supported via `pam_tid.so`. |
 | **Linux (X11)** | ✅ Tier 1 | GTK + WebKitGTK 4.1; `appindicator` recommended for tray on GNOME. |
 | **Linux (Wayland)** | ⚠️ Mostly | Tray support depends on the desktop's StatusNotifierItem implementation (KDE works; vanilla GNOME needs the AppIndicator extension). |
-| **Windows 10/11** | ✅ Tier 2 | WebView2 required (usually pre-installed). sshuttle itself runs under WSL — point the app at the WSL `sshuttle` binary. |
+| **Windows 10/11 x64** | Native, experimental WinDivert backend | TCP over IPv4. DNS uses the Windows resolver. The firewall worker requests UAC on connect. |
 
 ## Troubleshooting
 
@@ -309,7 +322,7 @@ Details, signing, and manual overrides: **[`docs/DISTRIBUTION.md`](docs/DISTRIBU
 |---|---|
 | `sshuttle: error: unrecognized arguments: --latency-control` | Update sshuttle (≥1.1). Latency control is on by default in modern sshuttle; the app only emits `--no-latency-control` to disable it. |
 | `fw: fatal: You must have root privileges` | The sudo cache wasn't primed. Use the in-app sudo dialog (Settings ▸ sudo) before connecting. |
-| `sshuttle` not found when launched from Dock/Finder (macOS) | The app already searches `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`. If it still isn't found, set the path in Settings or symlink the binary into `/usr/local/bin`. |
+| `sshuttle` not found when launched from Dock/Finder (macOS) | Reinstall the complete macOS app from its DMG. About shows the path and version of the bundled engine. |
 | Tray icon doesn't appear on GNOME Wayland | Install the **AppIndicator** GNOME Shell extension. |
 | Linux build fails on missing webkit/gtk libs | See [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux). |
 | Tunnel keeps dropping after sleep | Make sure *Reconnect on network change* is enabled (Settings ▸ Reconnect). |

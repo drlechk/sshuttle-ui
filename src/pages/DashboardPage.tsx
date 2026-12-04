@@ -1,3 +1,4 @@
+import { usesProfileSudo } from "@/services/tauri";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Loader2, Power, RefreshCw, ShieldOff, Terminal } from "lucide-react";
@@ -197,22 +198,24 @@ export function DashboardPage() {
             </p>
           )}
 
-          <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-300">
-            <input
-              type="checkbox"
-              checked={selected?.config.sudo ?? false}
-              disabled={busy || !selected}
-              onChange={(e) => void saveSudo(e.target.checked)}
-              aria-describedby="sudo-help"
-              className="rounded border-ink-600 text-brand-500 focus:ring-brand-500"
-            />
-            Run sshuttle with sudo for this profile
-            <span id="sudo-help" className="sr-only">
-              Elevates the sshuttle process so it can install routing and
-              firewall rules. You will be prompted for your administrator
-              password if it is not already cached.
-            </span>
-          </label>
+          {usesProfileSudo() && (
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-300">
+              <input
+                type="checkbox"
+                checked={selected?.config.sudo ?? false}
+                disabled={busy || !selected}
+                onChange={(e) => void saveSudo(e.target.checked)}
+                aria-describedby="sudo-help"
+                className="rounded border-ink-600 text-brand-500 focus:ring-brand-500"
+              />
+              Run sshuttle with sudo for this profile
+              <span id="sudo-help" className="sr-only">
+                Elevates the sshuttle process so it can install routing and
+                firewall rules. You will be prompted for your administrator
+                password if it is not already cached.
+              </span>
+            </label>
+          )}
 
           <div className="flex flex-wrap gap-3">
             <button

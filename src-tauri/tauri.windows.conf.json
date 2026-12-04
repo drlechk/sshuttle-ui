@@ -1,0 +1,22 @@
+{
+  "build": {
+    "beforeBuildCommand": "python scripts/prepare-windows-engine.py && npm run build",
+    "beforeDevCommand": "python scripts/prepare-windows-engine.py && npm run dev"
+  },
+  "bundle": {
+    "targets": [
+      "nsis"
+    ],
+    "resources": {
+      "windows-runtime/": "windows-runtime/"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine"
+      },
+      "webviewInstallMode": {
+        "type": "offlineInstaller"
+      }
+    }
+  }
+}

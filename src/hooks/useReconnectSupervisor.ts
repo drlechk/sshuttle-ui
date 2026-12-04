@@ -7,6 +7,7 @@ import {
 import toast from "react-hot-toast";
 
 import { connectionService } from "@/services/connection";
+import { usesProfileSudo } from "@/services/tauri";
 import { sudoService } from "@/services/sudo";
 import { useAppStore } from "@/store/appStore";
 import type { ConnectionPhase, NetworkChangeReason } from "@/types";
@@ -216,7 +217,7 @@ export function useReconnectSupervisor(): void {
 
     try {
       // Use the profile's current launch mode for unattended retries.
-      if (state.profiles.find((p) => p.id === r.profileId)?.config.sudo) {
+      if (usesProfileSudo() && state.profiles.find((p) => p.id === r.profileId)?.config.sudo) {
         try {
           const status = await sudoService.status();
           if (status.supported && !status.cached && status.hasSavedPassword) {

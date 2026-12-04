@@ -12,7 +12,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const src = path.join(root, "src-tauri", "tauri.conf.json");
 const out = path.join(root, "src-tauri", "tauri.ci.conf.json");
 
 /** Minisign public keys include comment lines — bare base64 is rejected. */
@@ -31,12 +30,9 @@ const signingEnabled =
   Boolean(publicKey) &&
   isValidMinisignPublicKey(publicKey);
 
-const config = JSON.parse(fs.readFileSync(src, "utf8"));
-config.bundle = config.bundle ?? {};
-config.plugins = config.plugins ?? {};
-
-// Never ship updater settings from the base manifest into CI builds.
-delete config.plugins.updater;
+// Tauri applies this override after the OS-specific manifest. Copying the
+// complete base config here would replace the Windows runtime staging hook.
+const config = { bundle: {}, plugins: { updater: null } };
 
 if (signingEnabled) {
   config.bundle.createUpdaterArtifacts = true;

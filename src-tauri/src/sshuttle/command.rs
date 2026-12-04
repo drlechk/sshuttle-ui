@@ -164,6 +164,40 @@ impl SshuttleConfig {
         Ok(())
     }
 
+    pub(crate) fn ssh_options(&self) -> Vec<String> {
+        let mut options = Vec::new();
+        if self.compression {
+            options.push("-C".into());
+        }
+        if let Some(id) = self.identity_file.as_deref() {
+            if matches!(self.auth, SshAuth::Key) && !id.is_empty() {
+                let identities_configured = self
+                    .extra_ssh_options
+                    .iter()
+                    .filter_map(|opt| opt.trim().split(['=', ' ', '\t']).next())
+                    .any(|key| key.eq_ignore_ascii_case("IdentitiesOnly"));
+                if !identities_configured {
+                    options.extend(["-o".into(), "IdentitiesOnly=yes".into()]);
+                }
+                options.push("-i".into());
+                options.push(id.into());
+            }
+        }
+        for j in &self.jump_hosts {
+            if !j.trim().is_empty() {
+                options.push("-J".into());
+                options.push(j.clone());
+            }
+        }
+        for opt in &self.extra_ssh_options {
+            if !opt.trim().is_empty() {
+                options.push("-o".into());
+                options.push(opt.clone());
+            }
+        }
+        options
+    }
+
     /// Build the canonical sshuttle argument vector used to spawn the
     /// process. The first element is intentionally NOT the binary path so
     /// the manager can choose between `sshuttle` and `sudo sshuttle`.
@@ -204,29 +238,15 @@ impl SshuttleConfig {
         }
 
         let ssh_only_start = ssh_cmd_parts.len();
-        ssh_cmd_parts.push("ssh".into());
+        let ssh = if cfg!(windows) {
+            super::resolver::bundled_bin_dir()
+                .map(|dir| dir.join("ssh.exe").to_string_lossy().into_owned())
+        } else {
+            None
+        };
+        ssh_cmd_parts.push(ssh.clone().unwrap_or_else(|| "ssh".into()));
 
-        if self.compression {
-            ssh_cmd_parts.push("-C".into());
-        }
-        if let Some(id) = self.identity_file.as_deref() {
-            if matches!(self.auth, SshAuth::Key) && !id.is_empty() {
-                ssh_cmd_parts.push("-i".into());
-                ssh_cmd_parts.push(id.into());
-            }
-        }
-        for j in &self.jump_hosts {
-            if !j.trim().is_empty() {
-                ssh_cmd_parts.push("-J".into());
-                ssh_cmd_parts.push(j.clone());
-            }
-        }
-        for opt in &self.extra_ssh_options {
-            if !opt.trim().is_empty() {
-                ssh_cmd_parts.push("-o".into());
-                ssh_cmd_parts.push(opt.clone());
-            }
-        }
+        ssh_cmd_parts.extend(self.ssh_options());
         if matches!(self.auth, SshAuth::Password) {
             ssh_cmd_parts.push("-o".into());
             ssh_cmd_parts.push("PreferredAuthentications=password".into());
@@ -249,21 +269,28 @@ impl SshuttleConfig {
 
         // Emit --ssh-cmd only if we have anything beyond a bare `ssh`.
         let added_options = ssh_cmd_parts.len() > ssh_only_start + 1;
-        if using_sshpass || added_options {
+        if using_sshpass || added_options || ssh.is_some() {
             args.push("--ssh-cmd".into());
             args.push(shell_join(&ssh_cmd_parts));
         }
 
-        if self.dns {
+        if cfg!(windows) {
+            args.extend([
+                "--method".into(),
+                "windivert".into(),
+                "--disable-ipv6".into(),
+            ]);
+        }
+        if self.dns && !cfg!(windows) {
             args.push("--dns".into());
         }
         for h in &self.ns_hosts {
-            if !h.trim().is_empty() {
+            if !cfg!(windows) && !h.trim().is_empty() {
                 args.push("--ns-hosts".into());
                 args.push(h.clone());
             }
         }
-        if self.ipv6 {
+        if self.ipv6 && !cfg!(windows) {
             args.push("--ipv6".into());
         }
         if self.auto_hosts {
@@ -317,18 +344,30 @@ impl SshuttleConfig {
     /// actual password is read from `SSHPASS` (set on the child process)
     /// and never appears in this string.
     pub fn preview_command(&self, sudo: bool) -> String {
-        let ctx = if matches!(self.auth, SshAuth::Password) {
-            SpawnContext {
-                sshpass_bin: Some(PathBuf::from("sshpass")),
-            }
-        } else {
-            SpawnContext::default()
+        let ctx = SpawnContext {
+            sshpass_bin: (!cfg!(windows) && matches!(self.auth, SshAuth::Password)).then(|| {
+                super::resolver::find_in_known_dirs("sshpass")
+                    .unwrap_or_else(|| PathBuf::from("sshpass"))
+            }),
         };
-        let mut s = String::from(if sudo {
-            "sudo -E -n sshuttle"
+        let bin = super::resolver::find_sshuttle().unwrap_or_else(|| PathBuf::from("sshuttle"));
+        if cfg!(windows) {
+            let args = std::iter::once(bin.to_string_lossy().into_owned())
+                .chain(super::resolver::engine_prefix())
+                .chain(self.build_args_with(&ctx));
+            return format!(
+                "& {}",
+                args.map(|arg| format!("'{}'", arg.replace('\'', "''")))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+        }
+        let mut s = if sudo && !cfg!(target_os = "macos") {
+            String::from("sudo -E -n ")
         } else {
-            "sshuttle"
-        });
+            String::new()
+        };
+        s.push_str(&shell_quote(&bin.to_string_lossy()));
         for a in self.build_args_with(&ctx) {
             s.push(' ');
             s.push_str(&shell_quote(&a));
@@ -380,6 +419,34 @@ fn shell_join(parts: &[String]) -> String {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    fn windows_preview_uses_bundled_ssh_for_saved_sudo_profiles() {
+        let config = SshuttleConfig {
+            host: "example.test".into(),
+            auth: SshAuth::Key,
+            identity_file: Some(r"C:\Users\Demo Name\.ssh\office".into()),
+            sudo: true,
+            dns: true,
+            ipv6: true,
+            ns_hosts: vec!["192.0.2.1".into()],
+            ..Default::default()
+        };
+        let args = config.build_args();
+        assert!(args.windows(2).any(|w| w == ["--method", "windivert"]));
+        assert!(args.contains(&"--disable-ipv6".into()));
+        assert!(!args
+            .iter()
+            .any(|a| matches!(a.as_str(), "--dns" | "--ns-hosts" | "--ipv6")));
+        let ssh = &args[args.iter().position(|a| a == "--ssh-cmd").unwrap() + 1];
+        assert!(ssh.contains(r"windows-runtime\ssh.exe"));
+        assert!(ssh.contains(r"'C:\Users\Demo Name\.ssh\office'"));
+        let preview = config.preview_command(true);
+        assert!(preview.starts_with("& '"));
+        assert!(preview.contains("tunnel.py"));
+        assert!(!preview.starts_with("sudo "));
+    }
+
     #[test]
     fn full_tunnel_default() {
         let cfg = SshuttleConfig {
@@ -393,7 +460,8 @@ mod tests {
             args.get(1).map(String::as_str),
             Some("root@vpn.example.com")
         );
-        assert!(args.contains(&"--dns".into()));
+        assert_eq!(args.contains(&"--dns".into()), !cfg!(windows));
+        assert_eq!(args.contains(&"--disable-ipv6".into()), cfg!(windows));
         assert!(args.contains(&"0/0".into()));
         // Default is latency_control=true → emit nothing (sshuttle's default)
         assert!(!args.iter().any(|a| a.contains("latency-control")));
@@ -439,6 +507,37 @@ mod tests {
     }
 
     #[test]
+    fn key_profiles_use_the_selected_identity_and_respect_an_override() {
+        let mut cfg = SshuttleConfig {
+            auth: SshAuth::Key,
+            identity_file: Some("/tmp/test identity".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            cfg.ssh_options(),
+            ["-o", "IdentitiesOnly=yes", "-i", "/tmp/test identity"]
+        );
+        cfg.extra_ssh_options.push("identitiesonly no".into());
+        assert_eq!(
+            cfg.ssh_options(),
+            ["-i", "/tmp/test identity", "-o", "identitiesonly no"]
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn saved_sudo_profile_previews_a_user_owned_tunnel() {
+        let cfg = SshuttleConfig {
+            sudo: true,
+            host: "test.invalid".into(),
+            ..Default::default()
+        };
+        let preview = cfg.preview_command(true);
+        assert!(!preview.starts_with("sudo "));
+        assert!(preview.contains(" -r test.invalid "));
+    }
+
+    #[test]
     fn host_required() {
         let cfg = SshuttleConfig::default();
         assert!(cfg.validate().is_err());
@@ -464,7 +563,7 @@ mod tests {
         let ssh_cmd = &args[i + 1];
         assert!(ssh_cmd.contains("/opt/homebrew/bin/sshpass"));
         assert!(ssh_cmd.contains("-e"));
-        assert!(ssh_cmd.contains("ssh "));
+        assert!(ssh_cmd.contains("ssh"));
         assert!(ssh_cmd.contains("PreferredAuthentications=password"));
         // accept-new is auto-injected to prevent hanging on host-key prompts
         assert!(ssh_cmd.contains("StrictHostKeyChecking=accept-new"));

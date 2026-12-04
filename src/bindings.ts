@@ -386,9 +386,9 @@ async sudoStatus() : Promise<Result<SudoStatus, string>> {
  * keychain-saved password first (if any). Returns `true` when sudo's
  * credential cache is now primed.
  */
-async sudoAuthenticate(password: string | null, save: boolean) : Promise<Result<boolean, string>> {
+async sudoAuthenticate(password: string | null, save: boolean, interactive: boolean | null) : Promise<Result<boolean, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("sudo_authenticate", { password, save }) };
+    return { status: "ok", data: await TAURI_INVOKE("sudo_authenticate", { password, save, interactive }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -582,7 +582,7 @@ export type DeepLinkAction =
 { kind: "unknown"; url: string }
 export type DiagnosticsBundle = { default_route: RouteSample | null; recent_history_count: number }
 export type DnsDiagnostics = { host: string; addresses: string[]; elapsed_ms: number; error: string | null }
-export type EnvironmentReport = { sshuttle_path: string | null; sshuttle_version: string | null; os: string; arch: string; data_dir: string }
+export type EnvironmentReport = { sshuttle_path: string | null; sshuttle_version: string | null; sshuttle_bundled: boolean; os: string; arch: string; data_dir: string }
 /**
  * Panic button: terminates every running sshuttle on the host (TERM
  * then KILL). When `use_saved_sudo_password` is true and a sudo
@@ -780,7 +780,7 @@ export type SshuttleProcess = { pid: number; command: string;
  */
 elevated: boolean }
 export type StartAdHocArgs = { config: SshuttleConfig; sudo?: boolean }
-export type StartByProfileArgs = { profileId: string; sudo?: boolean | null }
+export type StartByProfileArgs = { profileId: string; sudo?: boolean | null; interactive?: boolean }
 export type StoredSecret = { key: string; has_value: boolean }
 export type SudoStatus = { 
 /**
@@ -794,7 +794,7 @@ hasSavedPassword: boolean;
 /**
  * Platforms where `sudo` isn't applicable (e.g. native Windows host).
  */
-supported: boolean }
+supported: boolean; nativePrompts: boolean }
 export type SupportBundle = { generatedAt: string; version: AppVersionInfo; environment: EnvironmentReport; recentLogLines: LogLine[]; redactedProfileNames: string[]; diagnostics: DiagnosticsBundle | null }
 export type TouchIdSudoSetEnabledArgs = { enabled: boolean; password: string | null }
 export type TouchIdSudoStatus = { supported: boolean; 

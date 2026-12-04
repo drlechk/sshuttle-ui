@@ -66,7 +66,11 @@ pub fn sample_default_route() -> AppResult<RouteSample> {
 
     #[cfg(target_os = "windows")]
     {
-        let output = Command::new("route").args(["print", "0.0.0.0"]).output()?;
+        use std::os::windows::process::CommandExt;
+        let output = Command::new("route")
+            .creation_flags(0x08000000)
+            .args(["print", "0.0.0.0"])
+            .output()?;
         let text = String::from_utf8_lossy(&output.stdout);
         let mut gw = None;
         for line in text.lines() {

@@ -30,7 +30,10 @@ pub fn list_interfaces() -> AppResult<Vec<NetInterface>> {
 
     #[cfg(target_os = "windows")]
     {
-        let output = Command::new("ipconfig").output()?;
+        use std::os::windows::process::CommandExt;
+        let output = Command::new("ipconfig")
+            .creation_flags(0x08000000)
+            .output()?;
         let text = String::from_utf8_lossy(&output.stdout);
         return Ok(parse_ipconfig(&text));
     }

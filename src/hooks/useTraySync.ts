@@ -22,12 +22,8 @@ interface TrayStatePayload {
 
 /**
  * Push the current React app state to the system tray. The Rust side
- * rebuilds the menu, tooltip, and icon variant atomically.
- *
- * Stats are debounced because they fire every ~2s while connected and
- * we don't need a tray rebuild on every tick (the user only sees the
- * menu when they open it, but the icon swap and tooltip both benefit
- * from being fresh-ish).
+ * updates the existing native menu items, tooltip, and icon. Debounce
+ * throughput updates while applying connection and profile changes immediately.
  */
 export function useTraySync(): void {
   const profiles = useAppStore((s) => s.profiles);

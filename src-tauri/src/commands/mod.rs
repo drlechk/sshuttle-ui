@@ -12,6 +12,8 @@ pub mod settings;
 pub mod ssh;
 pub mod ssh_import;
 pub mod sudo;
+#[cfg(target_os = "macos")]
+pub mod sudo_macos;
 pub mod support;
 pub mod system;
 pub mod touch_id_sudo;

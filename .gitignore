@@ -43,3 +43,9 @@ src-tauri/gen/schemas
 *.tsbuildinfo
 vite.config.d.ts
 vite.config.js
+
+# Generated standalone runtimes (the original archives are cached under target/).
+src-tauri/engine/aarch64/
+src-tauri/engine/x86_64/
+src-tauri/windows-runtime/
+src-tauri/tauri.ci.conf.json

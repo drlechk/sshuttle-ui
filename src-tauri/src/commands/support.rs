@@ -6,7 +6,7 @@ use tauri::{AppHandle, State};
 
 use crate::commands::about::{self, AppVersionInfo};
 use crate::commands::diagnostics::DiagnosticsBundle;
-use crate::commands::system::EnvironmentReport;
+use crate::commands::system::{build_environment_report, EnvironmentReport};
 use crate::error::AppResult;
 use crate::network::sample_default_route;
 use crate::sshuttle::manager::LogLine;
@@ -23,36 +23,6 @@ pub struct SupportBundle {
     pub recent_log_lines: Vec<LogLine>,
     pub redacted_profile_names: Vec<String>,
     pub diagnostics: Option<DiagnosticsBundle>,
-}
-
-fn build_environment_report(state: &AppState) -> EnvironmentReport {
-    let sshuttle_path = crate::sshuttle::find_sshuttle().map(|p| p.to_string_lossy().to_string());
-
-    let sshuttle_version = sshuttle_path.as_ref().and_then(|p| {
-        std::process::Command::new(p)
-            .arg("--version")
-            .env("PATH", crate::sshuttle::extended_path())
-            .output()
-            .ok()
-            .map(|o| {
-                let stdout = String::from_utf8_lossy(&o.stdout);
-                let stderr = String::from_utf8_lossy(&o.stderr);
-                stdout
-                    .lines()
-                    .chain(stderr.lines())
-                    .next()
-                    .unwrap_or("")
-                    .to_string()
-            })
-    });
-
-    EnvironmentReport {
-        sshuttle_path,
-        sshuttle_version,
-        os: std::env::consts::OS.to_string(),
-        arch: std::env::consts::ARCH.to_string(),
-        data_dir: state.data_dir.to_string_lossy().to_string(),
-    }
 }
 
 #[tauri::command]

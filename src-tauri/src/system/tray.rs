@@ -1,5 +1,8 @@
+use std::collections::HashMap;
+
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 
@@ -46,12 +49,17 @@ pub struct TrayProfile {
 /// Install the tray with an empty state. Frontend pushes a real one as
 /// soon as it boots via `update_tray`.
 pub fn install_tray(app: &AppHandle) -> AppResult<()> {
-    let menu = build_menu(app, &TrayState::default())?;
+    let mut menu = TrayMenu {
+        root: Menu::new(app)?,
+        items: HashMap::new(),
+        visible: Vec::new(),
+    };
+    menu.update(app, &TrayState::default())?;
 
     let _tray = TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon_overlay::default_icon()?)
         .icon_as_template(true)
-        .menu(&menu)
+        .menu(&menu.root)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
@@ -110,124 +118,153 @@ pub fn install_tray(app: &AppHandle) -> AppResult<()> {
             }
         })
         .build(app)?;
+    app.manage(Mutex::new(menu));
 
     Ok(())
 }
 
-/// Atomically replace the tray menu, tooltip, and icon variant based on
-/// the supplied state. Cheap enough to call on every stats event.
+/// Keep the same native menu attached while AppKit is tracking a selection.
 pub fn apply_state(app: &AppHandle, state: &TrayState) -> AppResult<()> {
-    let menu = build_menu(app, state)?;
+    let menu = app
+        .try_state::<Mutex<TrayMenu>>()
+        .ok_or_else(|| AppError::Other("tray not installed".into()))?;
+    menu.lock().update(app, state)?;
     let tray = app
         .tray_by_id(TRAY_ID)
         .ok_or_else(|| AppError::Other("tray not installed".into()))?;
-    tray.set_menu(Some(menu))?;
-
-    // Tooltip on hover summarises the live status (cheap, always-visible).
     tray.set_tooltip(Some(&format_tooltip(state)))?;
-
     icon_overlay::set_connected(&tray, state.phase == "connected")
 }
 
-fn build_menu(app: &AppHandle, state: &TrayState) -> AppResult<Menu<tauri::Wry>> {
-    let menu = Menu::new(app)?;
+#[derive(PartialEq, Eq)]
+struct Row {
+    id: String,
+    // Separators have no label or enabled state.
+    label: Option<(String, bool)>,
+}
 
-    let header_label = format_header(state);
-    let header = MenuItem::with_id(app, "tray://header", &header_label, false, None::<&str>)?;
-    menu.append(&header)?;
-
-    if state.phase == "connected" {
-        let stats_line = format_stats(state);
-        let stats_item = MenuItem::with_id(app, "tray://stats", &stats_line, false, None::<&str>)?;
-        menu.append(&stats_item)?;
-    }
-
-    menu.append(&PredefinedMenuItem::separator(app)?)?;
-
-    let any_active = state.active_profile_id.is_some();
-
-    // Connect / Disconnect actions reflect current state. We keep
-    // "Connect" disabled when we're already connected to nudge the user
-    // to either Disconnect or pick a different profile from below.
-    let connect = MenuItem::with_id(
-        app,
-        "tray://connect",
-        "Connect default profile",
-        !any_active,
-        None::<&str>,
-    )?;
-    menu.append(&connect)?;
-    if any_active {
-        let disconnect =
-            MenuItem::with_id(app, "tray://disconnect", "Disconnect", true, None::<&str>)?;
-        menu.append(&disconnect)?;
-    }
-
-    // Profiles — show favorites first, then the rest, capped to 10.
-    let mut profiles: Vec<&TrayProfile> = state.profiles.iter().collect();
-    profiles.sort_by_key(|p| !p.favorite);
-    if !profiles.is_empty() {
-        menu.append(&PredefinedMenuItem::separator(app)?)?;
-        let label = MenuItem::with_id(
-            app,
-            "tray://profiles_header",
-            "Profiles",
-            false,
-            None::<&str>,
-        )?;
-        menu.append(&label)?;
-
-        for p in profiles.into_iter().take(10) {
-            let is_active = state
-                .active_profile_id
-                .as_deref()
-                .map(|id| id == p.id)
-                .unwrap_or(false);
-            let mut entry = String::new();
-            entry.push_str(if is_active {
-                "● "
-            } else if p.favorite {
-                "★ "
-            } else {
-                "  "
-            });
-            entry.push_str(&p.name);
-            if is_active {
-                entry.push_str("  (connected)");
-            }
-            let id = format!("{TRAY_PROFILE_PREFIX}{}", p.id);
-            // Disable the active entry — connecting to it again would
-            // bounce on AlreadyRunning anyway.
-            let item = MenuItem::with_id(app, &id, &entry, !is_active, None::<&str>)?;
-            menu.append(&item)?;
+impl Row {
+    fn item(id: impl Into<String>, text: impl Into<String>, enabled: bool) -> Self {
+        Self {
+            id: id.into(),
+            label: Some((text.into(), enabled)),
         }
     }
 
-    menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(
-        app,
-        "tray://show",
-        "Open dashboard",
-        true,
-        None::<&str>,
-    )?)?;
-    menu.append(&MenuItem::with_id(
-        app,
-        "tray://settings",
-        "Open settings",
-        true,
-        None::<&str>,
-    )?)?;
-    menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(
-        app,
-        "tray://quit",
-        "Quit sshuttle UI",
-        true,
-        None::<&str>,
-    )?)?;
+    fn separator(id: &str) -> Self {
+        Self {
+            id: id.into(),
+            label: None,
+        }
+    }
+}
 
-    Ok(menu)
+struct TrayMenu {
+    root: Menu<tauri::Wry>,
+    // AppKit can dispatch a click after a row disappears. muda's native
+    // action points back to its Rust item, so keep one owner per distinct ID.
+    items: HashMap<String, MenuItemKind<tauri::Wry>>,
+    visible: Vec<Row>,
+}
+
+impl TrayMenu {
+    fn update(&mut self, app: &AppHandle, state: &TrayState) -> AppResult<()> {
+        let rows = menu_rows(state);
+        for i in (0..self.visible.len()).rev() {
+            if !rows.iter().any(|r| r.id == self.visible[i].id) {
+                self.root.remove_at(i)?;
+                self.visible.remove(i);
+            }
+        }
+        for (i, row) in rows.into_iter().enumerate() {
+            let item = match self.items.entry(row.id.clone()) {
+                std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+                std::collections::hash_map::Entry::Vacant(e) => {
+                    let item = match &row.label {
+                        Some((text, enabled)) => MenuItemKind::MenuItem(MenuItem::with_id(
+                            app,
+                            &row.id,
+                            text,
+                            *enabled,
+                            None::<&str>,
+                        )?),
+                        None => MenuItemKind::Predefined(PredefinedMenuItem::separator(app)?),
+                    };
+                    e.insert(item)
+                }
+            };
+            let old = self.visible.iter().position(|r| r.id == row.id);
+            if let (Some((text, enabled)), Some(native)) = (&row.label, item.as_menuitem()) {
+                let prior = old.and_then(|idx| self.visible[idx].label.as_ref());
+                if prior.map(|p| &p.0) != Some(text) {
+                    native.set_text(text)?;
+                }
+                if prior.map(|p| p.1) != Some(*enabled) {
+                    native.set_enabled(*enabled)?;
+                }
+            }
+            if old == Some(i) {
+                self.visible[i] = row;
+            } else {
+                if let Some(idx) = old {
+                    self.root.remove_at(idx)?;
+                    self.visible.remove(idx);
+                }
+                self.root.insert(item, i)?;
+                self.visible.insert(i, row);
+            }
+        }
+        Ok(())
+    }
+}
+
+fn menu_rows(state: &TrayState) -> Vec<Row> {
+    let mut rows = vec![Row::item("tray://header", format_header(state), false)];
+    if state.phase == "connected" {
+        rows.push(Row::item("tray://stats", format_stats(state), false));
+    }
+    rows.push(Row::separator("actions-separator"));
+    let stopping = state.phase == "stopping";
+    let active = matches!(
+        state.phase.as_str(),
+        "starting" | "connecting" | "connected" | "reconnecting"
+    ) || stopping;
+    rows.push(Row::item(
+        "tray://connect",
+        "Connect default profile",
+        !active,
+    ));
+    if active {
+        rows.push(Row::item("tray://disconnect", "Disconnect", !stopping));
+    }
+    let mut profiles: Vec<_> = state.profiles.iter().collect();
+    profiles.sort_by_key(|p| !p.favorite);
+    if !profiles.is_empty() {
+        rows.push(Row::separator("profiles-separator"));
+        rows.push(Row::item("tray://profiles_header", "Profiles", false));
+        let mut seen = std::collections::HashSet::new();
+        for p in profiles.into_iter().filter(|p| seen.insert(&p.id)).take(10) {
+            let is_active = active && state.active_profile_id.as_ref() == Some(&p.id);
+            let name = if is_active {
+                format!("● {}  (connected)", p.name)
+            } else if p.favorite {
+                format!("★ {}", p.name)
+            } else {
+                format!("  {}", p.name)
+            };
+            rows.push(Row::item(
+                format!("{TRAY_PROFILE_PREFIX}{}", p.id),
+                name,
+                !is_active,
+            ));
+        }
+    }
+    rows.push(Row::separator("navigation-separator"));
+    rows.push(Row::item("tray://show", "Open dashboard", true));
+    rows.push(Row::item("tray://settings", "Open settings", true));
+    rows.push(Row::separator("quit-separator"));
+    rows.push(Row::item("tray://quit", "Quit sshuttle UI", true));
+    rows
 }
 
 fn format_header(state: &TrayState) -> String {

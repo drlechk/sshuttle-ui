@@ -1,6 +1,8 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
+import { platform } from "@tauri-apps/plugin-os";
+
 import * as bindings from "@/bindings";
 import type { RuntimeEvent } from "@/types";
 
@@ -11,6 +13,9 @@ import type { RuntimeEvent } from "@/types";
  */
 export const isTauri = (): boolean =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+export const isWindowsDesktop = () => isTauri() && platform() === "windows";
+export const usesProfileSudo = () => !isTauri() || platform() === "linux";
 
 export async function invoke<T = unknown>(
   cmd: string,

@@ -3,6 +3,7 @@ import { createContext, useContext, useRef, useState, type ReactNode } from "rea
 import { SudoPasswordDialog } from "@/components/SudoPasswordDialog";
 import { connectionService } from "@/services/connection";
 import { profilesService } from "@/services/profiles";
+import { usesProfileSudo } from "@/services/tauri";
 import { sudoService } from "@/services/sudo";
 
 type ConnectProfile = (id: string, action?: "restart") => Promise<boolean>;
@@ -26,7 +27,7 @@ export function ProfileConnectProvider({ children }: { children: ReactNode }) {
     connecting.current = true;
     try {
       const { config } = await profilesService.get(id);
-      if (config.sudo) {
+      if (config.sudo && usesProfileSudo()) {
         const status = await sudoService.status();
         if (status.supported && !status.cached) {
           const authenticated = status.hasSavedPassword &&
@@ -42,7 +43,7 @@ export function ProfileConnectProvider({ children }: { children: ReactNode }) {
       if (action === "restart") {
         await connectionService.restart();
       } else {
-        await connectionService.startByProfile(id, config.sudo);
+        await connectionService.startByProfile(id, config.sudo, true);
       }
       return true;
     } finally {

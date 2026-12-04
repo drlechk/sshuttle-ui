@@ -125,7 +125,7 @@ export function AboutPage() {
                   </dd>
                 </div>
                 <div className="sm:col-span-2">
-                  <dt className="text-ink-500">sshuttle version</dt>
+                  <dt className="text-ink-500">{env.sshuttle_bundled ? "Bundled sshuttle version" : "sshuttle version"}</dt>
                   <dd className="font-mono text-ink-100">
                     {env.sshuttle_version ?? "—"}
                   </dd>

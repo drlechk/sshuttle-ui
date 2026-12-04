@@ -5,7 +5,7 @@ use tauri::State;
 
 use crate::error::{AppError, AppResult};
 use crate::security::keychain::profile_password_key;
-use crate::sshuttle::manager::ConnectionState;
+use crate::sshuttle::manager::{ConnectionState, LaunchOptions};
 use crate::sshuttle::{SshAuth, SshuttleConfig};
 use crate::state::AppState;
 use crate::storage::history::HistoryRepo;
@@ -18,6 +18,8 @@ pub struct StartByProfileArgs {
     pub profile_id: String,
     #[serde(default)]
     pub sudo: Option<bool>,
+    #[serde(default)]
+    pub interactive: bool,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -60,7 +62,10 @@ pub async fn start_by_profile(
             &profile.config,
             Some(&profile.id),
             Some(&profile.name),
-            args.sudo.unwrap_or(profile.config.sudo),
+            LaunchOptions {
+                sudo: args.sudo.unwrap_or(profile.config.sudo),
+                interactive: args.interactive,
+            },
             saved_password,
             Some(history_id),
         )
@@ -94,7 +99,17 @@ pub async fn start_ad_hoc(
     let history_id = HistoryRepo::new(&state.db).record_start(None)?;
     match state
         .sshuttle
-        .start(&args.config, None, None, args.sudo, None, Some(history_id))
+        .start(
+            &args.config,
+            None,
+            None,
+            LaunchOptions {
+                sudo: args.sudo,
+                interactive: true,
+            },
+            None,
+            Some(history_id),
+        )
         .await
     {
         Ok(snapshot) => Ok(snapshot),
@@ -131,6 +146,7 @@ pub async fn restart(state: State<'_, Arc<AppState>>) -> AppResult<ConnectionSta
         StartByProfileArgs {
             profile_id,
             sudo: None,
+            interactive: true,
         },
         state,
     )

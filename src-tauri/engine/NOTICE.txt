@@ -1,0 +1,8 @@
+sshuttle UI for macOS includes sshuttle 2.0.0 (LGPL-2.1-or-later),
+sshpass 1.10 (GPL-2.0), and CPython from Astral's python-build-standalone.
+The original sshuttle and sshpass source archives accompany the runtime.
+The Python license is included in lib/python3.13/LICENSE.txt.
+
+https://github.com/sshuttle/sshuttle
+https://sourceforge.net/projects/sshpass/
+https://github.com/astral-sh/python-build-standalone

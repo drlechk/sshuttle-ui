@@ -1,0 +1,8 @@
+{
+  "build": {
+    "beforeBundleCommand": "python3 scripts/prepare-macos-engine.py"
+  },
+  "bundle": {
+    "resources": { "engine/": "engine/" }
+  }
+}

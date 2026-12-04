@@ -41,7 +41,7 @@ jobs:
           - platform: ubuntu-22.04
             tauriArgs: --config src-tauri/tauri.ci.conf.json
           - platform: windows-latest
-            tauriArgs: --config src-tauri/tauri.ci.conf.json
+            tauriArgs: --config src-tauri/tauri.ci.conf.json --target x86_64-pc-windows-msvc --bundles nsis
 
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 120

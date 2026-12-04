@@ -42,6 +42,12 @@ pub enum AppError {
     #[error("invalid input: {0}")]
     Invalid(String),
 
+    #[error("Incorrect administrator password. Try again.")]
+    IncorrectSudoPassword,
+
+    #[error("Administrator authentication failed. {0}")]
+    SudoAuthentication(String),
+
     #[error("operation failed: {0}")]
     Other(String),
 }

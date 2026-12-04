@@ -30,6 +30,7 @@ pub struct SshuttleProcess {
 /// Identify the names that count as "an sshuttle process" in the ps
 /// output. We accept the canonical `sshuttle` python wrapper plus the
 /// `python … sshuttle …` form that some installs use.
+#[cfg(any(unix, test))]
 fn looks_like_sshuttle(cmd: &str) -> bool {
     if !cmd.contains("sshuttle") {
         return false;
@@ -48,6 +49,23 @@ fn looks_like_sshuttle(cmd: &str) -> bool {
     true
 }
 
+/// The packaged process inherits the app name in its absolute executable path.
+#[cfg(any(unix, test))]
+fn is_bundled_sshuttle(command: &str, bin_dir: &std::path::Path) -> bool {
+    let command = command
+        .strip_prefix("/usr/bin/sudo -E -n ")
+        .or_else(|| command.strip_prefix("sudo -E -n "))
+        .unwrap_or(command);
+    let Some(relative) = command.strip_prefix(bin_dir.to_string_lossy().as_ref()) else {
+        return false;
+    };
+    relative.starts_with("/sshuttle ")
+        || (relative.starts_with("/python")
+            && relative.split_once(' ').is_some_and(|(_, args)| {
+                args.starts_with("-IB -c ") && args.contains("from sshuttle.cmdline import main")
+            }))
+}
+
 /// Scan the host's process table for any running `sshuttle`.
 pub fn scan_sshuttle_processes() -> AppResult<Vec<SshuttleProcess>> {
     let self_pid = std::process::id();
@@ -61,6 +79,7 @@ pub fn scan_sshuttle_processes() -> AppResult<Vec<SshuttleProcess>> {
             .output()?;
         let text = String::from_utf8_lossy(&output.stdout);
         let mut found = Vec::new();
+        let bundled_bin = super::resolver::bundled_bin_dir();
         for line in text.lines() {
             let line = line.trim_start();
             // Split into "<pid> <command>".
@@ -76,7 +95,11 @@ pub fn scan_sshuttle_processes() -> AppResult<Vec<SshuttleProcess>> {
             if pid == self_pid {
                 continue;
             }
-            if !looks_like_sshuttle(&cmd) {
+            if !looks_like_sshuttle(&cmd)
+                && !bundled_bin
+                    .as_deref()
+                    .is_some_and(|dir| is_bundled_sshuttle(&cmd, dir))
+            {
                 continue;
             }
             // The user's own login shell may show as `sudo sshuttle …`;
@@ -94,9 +117,12 @@ pub fn scan_sshuttle_processes() -> AppResult<Vec<SshuttleProcess>> {
 
     #[cfg(target_os = "windows")]
     {
-        // sshuttle on Windows is rare (typically WSL). Best effort.
+        // Managed Python clients exit on GUI pipe EOF. For external clients,
+        // match the image name only (window titles may contain "sshuttle").
+        use std::os::windows::process::CommandExt;
         let output = std::process::Command::new("tasklist")
-            .args(["/FO", "CSV", "/NH", "/V"])
+            .args(["/FI", "IMAGENAME eq sshuttle.exe", "/FO", "CSV", "/NH"])
+            .creation_flags(0x08000000)
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .output()?;
@@ -107,7 +133,7 @@ pub fn scan_sshuttle_processes() -> AppResult<Vec<SshuttleProcess>> {
                 continue;
             }
             let cols: Vec<&str> = line.split(',').map(|s| s.trim_matches('"')).collect();
-            if cols.len() < 2 {
+            if cols.len() < 2 || !cols[0].eq_ignore_ascii_case("sshuttle.exe") {
                 continue;
             }
             let Ok(pid) = cols[1].parse::<u32>() else {
@@ -220,6 +246,15 @@ async fn send_signal(p: &SshuttleProcess, sig: &str, sudo_password: Option<&str>
         // Try non-interactive sudo first. If we have a password and
         // the cache is cold, pipe it via -S.
         let mut cmd = TokioCommand::new("sudo");
+        #[cfg(target_os = "macos")]
+        if let Some(pwd) = sudo_password {
+            // Gate the saved account password on the real sudo prompt. A PIV
+            // PIN prompt must never receive it, including during cleanup.
+            if !crate::commands::sudo::sudo_cached().await {
+                let _ = crate::commands::sudo::validate_password(pwd).await;
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
         if let Some(pwd) = sudo_password {
             cmd.args(["-S", "kill", &format!("-{sig}"), &pid_s])
                 .stdin(Stdio::piped())
@@ -253,6 +288,7 @@ async fn send_signal(p: &SshuttleProcess, sig: &str, sudo_password: Option<&str>
 async fn send_signal(p: &SshuttleProcess, _sig: &str, _sudo_password: Option<&str>) {
     let pid_s = p.pid.to_string();
     let _ = TokioCommand::new("taskkill")
+        .creation_flags(0x08000000)
         .args(["/PID", &pid_s, "/F"])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -273,6 +309,23 @@ mod tests {
         assert!(looks_like_sshuttle("sudo sshuttle -r user@host 0/0 --dns"));
         assert!(looks_like_sshuttle(
             "/opt/homebrew/bin/python3.12 /opt/homebrew/bin/sshuttle -r me@h 0/0"
+        ));
+    }
+
+    #[test]
+    fn recognizes_bundled_process_in_app_with_spaces() {
+        let dir = std::path::Path::new(
+            "/Applications/sshuttle UI.app/Contents/Resources/engine/aarch64/bin",
+        );
+        let cmd = format!(
+            "{}/python3.13 -IB -c import sys; from sshuttle.cmdline import main",
+            dir.display()
+        );
+        assert!(is_bundled_sshuttle(&cmd, dir));
+        assert!(!is_bundled_sshuttle(&format!("ls {cmd}"), dir));
+        assert!(!is_bundled_sshuttle(
+            &format!("{}/sshpass -e ssh", dir.display()),
+            dir
         ));
     }
 

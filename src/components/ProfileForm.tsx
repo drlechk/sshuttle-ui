@@ -1,3 +1,4 @@
+import { isWindowsDesktop, usesProfileSudo } from "@/services/tauri";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { KeyRound, ShieldCheck, ShieldOff } from "lucide-react";
@@ -180,15 +181,17 @@ export function ProfileForm({
           />
           Favorite (sorted to top)
         </label>
-        <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-300">
-          <input
-            type="checkbox"
-            checked={cfg.sudo}
-            onChange={(e) => updateCfg({ sudo: e.target.checked })}
-            className="rounded border-ink-600 text-brand-500"
-          />
-          Run sshuttle with sudo
-        </label>
+        {usesProfileSudo() && (
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-300">
+            <input
+              type="checkbox"
+              checked={cfg.sudo}
+              onChange={(e) => updateCfg({ sudo: e.target.checked })}
+              className="rounded border-ink-600 text-brand-500"
+            />
+            Run sshuttle with sudo
+          </label>
+        )}
       </section>
 
       {mode === "create" && (
@@ -365,13 +368,7 @@ export function ProfileForm({
                   )}
                 </div>
                 <p className="text-[11px] text-ink-500">
-                  Requires{" "}
-                  <code className="font-mono text-brand-300">sshpass</code>{" "}
-                  installed on this machine. macOS:{" "}
-                  <code className="font-mono">
-                    brew install hudochenkov/sshpass/sshpass
-                  </code>
-                  . Debian/Ubuntu:{" "}
+                  The macOS app includes sshpass. On Debian or Ubuntu, install it with{" "}
                   <code className="font-mono">apt install sshpass</code>.
                 </p>
               </>
@@ -460,7 +457,8 @@ export function ProfileForm({
           <label className="flex items-center gap-2 text-sm text-ink-300">
             <input
               type="checkbox"
-              checked={cfg.ipv6}
+              disabled={isWindowsDesktop()}
+              checked={!isWindowsDesktop() && cfg.ipv6}
               onChange={(e) => updateCfg({ ipv6: e.target.checked })}
             />
             IPv6
@@ -483,10 +481,12 @@ export function ProfileForm({
 
       <section className="card space-y-4">
         <h2 className="text-sm font-semibold text-ink-200">DNS</h2>
+        {isWindowsDesktop() && <p className="text-sm text-ink-400">WinDivert tunnels IPv4 TCP. DNS uses your Windows resolver.</p>}
         <label className="flex items-center gap-2 text-sm text-ink-300">
           <input
             type="checkbox"
-            checked={cfg.dns}
+            disabled={isWindowsDesktop()}
+            checked={!isWindowsDesktop() && cfg.dns}
             onChange={(e) => updateCfg({ dns: e.target.checked })}
           />
           Tunnel DNS (<code className="font-mono text-brand-300">--dns</code>)
@@ -495,7 +495,8 @@ export function ProfileForm({
           <span className="label">NS hosts (optional, one per line)</span>
           <textarea
             className="input min-h-[72px] font-mono text-xs"
-            value={listToLines(cfg.nsHosts)}
+            disabled={isWindowsDesktop()}
+            value={isWindowsDesktop() ? "" : listToLines(cfg.nsHosts)}
             onChange={(e) =>
               updateCfg({ nsHosts: linesToList(e.target.value) })
             }

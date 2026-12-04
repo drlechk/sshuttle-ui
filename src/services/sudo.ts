@@ -3,6 +3,7 @@ import { unwrap } from "./tauri";
 
 export interface SudoStatus {
   cached: boolean;
+  nativePrompts: boolean;
   hasSavedPassword: boolean;
   supported: boolean;
 }
@@ -23,7 +24,9 @@ export const sudoService = {
    * credentials are now cached, `false` when no usable password was found.
    */
   authenticate: (password: string | null, save: boolean): Promise<boolean> =>
-    unwrap(commands.sudoAuthenticate(password, save)),
+    unwrap(commands.sudoAuthenticate(password, save, false)),
+  authenticateInteractively: (): Promise<boolean> =>
+    unwrap(commands.sudoAuthenticate(null, false, true)),
   /** Forget keychain entry and clear sudo's credential timestamp. */
   forget: async (): Promise<void> => {
     await unwrap(commands.sudoForget());
