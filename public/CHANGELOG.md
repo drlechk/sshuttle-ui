@@ -1,3 +1,9 @@
+## [1.1.2](https://github.com/drlechk/sshuttle-ui/compare/v1.1.1...v1.1.2) (2026-12-05)
+
+### Bug Fixes
+
+* **macos:** keep the orange app and menu bar icons in dark mode ([003bbca](https://github.com/drlechk/sshuttle-ui/commit/003bbca7ed63ea67b7f77f0d6cade965992144fa))
+
 ## [1.1.1](https://github.com/drlechk/sshuttle-ui/compare/v1.1.0...v1.1.1) (2026-12-05)
 
 ### Bug Fixes
