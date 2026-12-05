@@ -52,6 +52,12 @@ fn main() {
             LaunchOptions { sudo: false, interactive: false }, None, None,
         ))?;
         let tray = handle.tray_by_id(TRAY_ID).unwrap();
+        let assert_full_color = || tray.with_inner_tray_icon(|icon| {
+            let item = icon.ns_status_item().unwrap();
+            let button = item.button(MainThreadMarker::new().unwrap()).unwrap();
+            assert!(!button.image().unwrap().isTemplate());
+        });
+        assert_full_color()?;
         let mut state = TrayState {
             phase: "connected".into(),
             active_profile_id: Some("fixture".into()),
@@ -65,6 +71,7 @@ fn main() {
                 objc2::rc::Retained::as_ptr(&item) as usize
             }).unwrap()
         };
+        assert_full_color()?;
         let original = item_address(&tray);
         for bytes in 0..20 {
             state.bytes_in = Some(bytes);

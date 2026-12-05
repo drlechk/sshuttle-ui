@@ -53,12 +53,13 @@ pub fn install_tray(app: &AppHandle) -> AppResult<()> {
         root: Menu::new(app)?,
         items: HashMap::new(),
         visible: Vec::new(),
+        connected_icon: false,
     };
     menu.update(app, &TrayState::default())?;
 
     let _tray = TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon_overlay::default_icon()?)
-        .icon_as_template(true)
+        .icon_as_template(false)
         .menu(&menu.root)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
@@ -128,12 +129,18 @@ pub fn apply_state(app: &AppHandle, state: &TrayState) -> AppResult<()> {
     let menu = app
         .try_state::<Mutex<TrayMenu>>()
         .ok_or_else(|| AppError::Other("tray not installed".into()))?;
-    menu.lock().update(app, state)?;
+    let mut menu = menu.lock();
+    menu.update(app, state)?;
     let tray = app
         .tray_by_id(TRAY_ID)
         .ok_or_else(|| AppError::Other("tray not installed".into()))?;
     tray.set_tooltip(Some(&format_tooltip(state)))?;
-    icon_overlay::set_connected(&tray, state.phase == "connected")
+    let connected = state.phase == "connected";
+    if menu.connected_icon != connected {
+        icon_overlay::set_connected(&tray, connected)?;
+        menu.connected_icon = connected;
+    }
+    Ok(())
 }
 
 #[derive(PartialEq, Eq)]
@@ -165,6 +172,7 @@ struct TrayMenu {
     // action points back to its Rust item, so keep one owner per distinct ID.
     items: HashMap<String, MenuItemKind<tauri::Wry>>,
     visible: Vec<Row>,
+    connected_icon: bool,
 }
 
 impl TrayMenu {

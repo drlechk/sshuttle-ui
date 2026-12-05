@@ -3851,7 +3851,6 @@ version = "1.1.1"
 dependencies = [
  "anyhow",
  "async-trait",
- "block2",
  "chrono",
  "dashmap",
  "directories",

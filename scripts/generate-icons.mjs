@@ -15,7 +15,7 @@ const render = (source, ...args) =>
 
 try {
   render("public/icon.svg", "--output", icons, "--ios-color", "#ff9566");
-  const sizes = [16, 32, 64, 128, 256, 512, 1024];
+  const sizes = [16, 32, 64, 72, 128, 256, 512, 1024];
   render("public/icon.svg", "--output", scratch, ...sizes.flatMap((size) => ["--png", String(size)]));
   for (const size of [16, 32, 128, 256, 512, 1024]) {
     for (const scale of size === 1024 ? [1] : [1, 2]) {
@@ -23,6 +23,16 @@ try {
       copyFileSync(join(scratch, `${size * scale}x${size * scale}.png`),
         join(icons, "AppIcon.iconset", `icon_${size}x${size}${suffix}.png`));
     }
+  }
+  copyFileSync(join(scratch, "72x72.png"), join(icons, "tray", "portal-macos.png"));
+  copyFileSync(join(root, "public/icon.svg"), join(icons, "icon.icon", "Assets", "portal.svg"));
+  if (process.platform === "darwin") {
+    execFileSync("xcrun", [
+      "actool", join(icons, "icon.icon"), "--compile", scratch,
+      "--platform", "macosx", "--minimum-deployment-target", "10.15",
+      "--app-icon", "icon", "--output-partial-info-plist", join(scratch, "info.plist"),
+    ], { stdio: "inherit" });
+    copyFileSync(join(scratch, "Assets.car"), join(icons, "Assets.car"));
   }
   for (const name of ["portal", "badge"]) {
     render(join(icons, "tray", name + ".svg"), "--output", scratch, "--png", "72");
