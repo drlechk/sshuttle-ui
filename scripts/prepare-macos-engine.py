@@ -87,7 +87,7 @@ exec "${0%/*}/python3.13" -IB -c 'import sys; sys.argv.pop(0); from sshuttle.cmd
     for archive in [sshuttle, sshpass]:
         shutil.copy2(archive, runtime)
     for binary in ["python3.13", "sshpass"]:
-        subprocess.run(["lipo", "-verify_arch", darwin_arch, bin_dir / binary], check=True)
+        subprocess.run(["lipo", bin_dir / binary, "-verify_arch", darwin_arch], check=True)
     return runtime
 
 
