@@ -1,3 +1,9 @@
+## [1.1.1](https://github.com/drlechk/sshuttle-ui/compare/v1.1.0...v1.1.1) (2026-12-05)
+
+### Bug Fixes
+
+* **branding:** match app icons to the Shuttle Gatekeeper palette ([2075c3b](https://github.com/drlechk/sshuttle-ui/commit/2075c3bdf613d41d095db4c20a4b8bcd4ec2c719))
+
 # Changelog
 
 All notable changes are documented here. New entries are added automatically by
