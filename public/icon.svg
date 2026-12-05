@@ -1,34 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-56 -56 832 832">
   <title>Tunnelportal</title>
   <defs>
-    <linearGradient id="petrol" x1="0.36" y1="0" x2="0.55" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#128780"/>
-      <stop offset=".18" stop-color="#076c67"/>
-      <stop offset=".54" stop-color="#045654"/>
-      <stop offset="1" stop-color="#003a3d"/>
-    </linearGradient>
-    <radialGradient id="glaze" cx=".2" cy=".008" r=".72" gradientTransform="scale(1 .32)">
-      <stop stop-color="#7bd6cd" stop-opacity=".46"/>
-      <stop offset=".45" stop-color="#4db8b1" stop-opacity=".12"/>
-      <stop offset="1" stop-color="#4db8b1" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="mint" x1="0" y1="0" x2=".95" y2=".8">
-      <stop stop-color="#85ffcc"/>
-      <stop offset="1" stop-color="#87faab"/>
-    </linearGradient>
-    <linearGradient id="road" x1="0" y1="1" x2=".82" y2=".2">
-      <stop stop-color="#f0f8fa"/>
-      <stop offset=".58" stop-color="#fff"/>
-      <stop offset="1" stop-color="#f7fcfc"/>
-    </linearGradient>
     <clipPath id="tile">
       <path d="M197 0h326c131 0 197 66 197 197v326c0 131-66 197-197 197H197C66 720 0 654 0 523V197C0 66 66 0 197 0Z"/>
     </clipPath>
   </defs>
   <g clip-path="url(#tile)">
-    <path fill="url(#petrol)" d="M0 0h720v720H0z"/>
-    <path fill="url(#glaze)" d="M0 0h720v720H0z"/>
-    <path fill="url(#mint)" d="M129 522V346c0-126 102-227 226-227 131 0 236 103 236 232v192h-81V351c0-88-67-157-153-157-84 0-147 66-147 152v176Z"/>
-    <path fill="url(#road)" d="M-12 584c153-26 338-74 385-111 24-19 4-28-56-35 91-1 141 17 141 48 0 75-216 141-470 195Z"/>
+    <path fill="#ff9566" d="M0 0h720v720H0z"/>
+    <path fill="#24201d" d="M129 522V346c0-126 102-227 226-227 131 0 236 103 236 232v192h-81V351c0-88-67-157-153-157-84 0-147 66-147 152v176Z"/>
+    <path fill="#24201d" d="M-12 584c153-26 338-74 385-111 24-19 4-28-56-35 91-1 141 17 141 48 0 75-216 141-470 195Z"/>
   </g>
 </svg>

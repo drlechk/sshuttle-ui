@@ -14,7 +14,7 @@ const render = (source, ...args) =>
   });
 
 try {
-  render("public/icon.svg", "--output", icons, "--ios-color", "#004449");
+  render("public/icon.svg", "--output", icons, "--ios-color", "#ff9566");
   const sizes = [16, 32, 64, 128, 256, 512, 1024];
   render("public/icon.svg", "--output", scratch, ...sizes.flatMap((size) => ["--png", String(size)]));
   for (const size of [16, 32, 128, 256, 512, 1024]) {
