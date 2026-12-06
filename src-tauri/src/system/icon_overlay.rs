@@ -3,9 +3,9 @@ use tauri::{image::Image, tray::TrayIcon};
 
 use crate::error::AppResult;
 
-#[cfg(target_os = "macos")]
-const PORTAL: &[u8] = include_bytes!("../../icons/tray/portal-macos.png");
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(target_os = "macos", windows))]
+const PORTAL: &[u8] = include_bytes!("../../icons/tray/portal-color.png");
+#[cfg(not(any(target_os = "macos", windows)))]
 const PORTAL: &[u8] = include_bytes!("../../icons/tray/portal.png");
 const BADGE: &[u8] = include_bytes!("../../icons/tray/badge.png");
 
@@ -44,7 +44,7 @@ mod tests {
         let portal = default_icon().unwrap();
         assert_eq!((portal.width(), portal.height()), (72, 72));
         assert_eq!(portal.rgba()[3], 0);
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", windows)))]
         // The unfilled silhouette leaves the tunnel mouth open.
         assert_eq!(portal.rgba()[(36 * 72 + 36) * 4 + 3], 0);
         let badge = image::load_from_memory(BADGE).unwrap().to_rgba8();
@@ -52,9 +52,9 @@ mod tests {
         assert!(badge.rows().take(35).flatten().all(|pixel| pixel[3] == 0));
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     #[test]
-    fn mac_menu_bar_keeps_the_brand_colors_in_both_connection_states() {
+    fn color_tray_keeps_the_brand_colors_in_both_connection_states() {
         for icon in [default_icon().unwrap(), connected_icon().unwrap()] {
             for color in [[255, 149, 102, 255], [36, 32, 29, 255]] {
                 assert!(icon.rgba().chunks_exact(4).any(|pixel| pixel == color));

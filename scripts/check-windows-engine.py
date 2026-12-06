@@ -37,14 +37,32 @@ except OSError as error:
 with socket.socket() as listener:
     listener.bind(("0.0.0.0", 0))
     listener.listen()
+    listener.settimeout(8)
     fw = FirewallClient("windivert", False)
     try:
-        fw.setup([(socket.AF_INET, "192.0.2.1", 32, 0, 0)], [], [],
+        target = ("192.0.2.1", 3000)
+        fw.setup([(socket.AF_INET, target[0], 32, 0, 0)],
+                 [(socket.AF_INET, target[0], 32, 22, 22)], [],
                  0, listener.getsockname()[1], 0, 0, False, None, None, "1")
         fw.start()
         with socket.create_connection(("127.0.0.1", listener.getsockname()[1])) as probe:
             with listener.accept()[0] as peer:
                 assert destination(fw.method, peer) == probe.getsockname()
+        # Exercise the actual redirection and reverse path as well as the control pipe.
+        with socket.create_connection(target, timeout=8) as browser:
+            with listener.accept()[0] as peer:
+                peer.settimeout(8)
+                assert destination(fw.method, peer) == target
+                with peer.makefile("rb") as request:
+                    browser.sendall(b"GET / HTTP/1.0\r\n\r\n")
+                    assert request.readline() == b"GET / HTTP/1.0\r\n"
+                    assert request.readline() == b"\r\n"
+                peer.sendall(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nOK")
+                with browser.makefile("rb") as response:
+                    assert response.readline() == b"HTTP/1.0 200 OK\r\n"
+                    assert response.readline() == b"Content-Length: 2\r\n"
+                    assert response.readline() == b"\r\n"
+                    assert response.read(2) == b"OK"
     finally:
         fw.done()
 print("Installed x64 runtime, SSH, WinDivert, firewall lookup and disconnect verified.")

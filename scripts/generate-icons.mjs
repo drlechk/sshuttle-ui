@@ -25,7 +25,7 @@ try {
         join(icons, "AppIcon.iconset", `icon_${size}x${size}${suffix}.png`));
     }
   }
-  copyFileSync(join(scratch, "72x72.png"), join(icons, "tray", "portal-macos.png"));
+  copyFileSync(join(scratch, "72x72.png"), join(icons, "tray", "portal-color.png"));
   copyFileSync(join(root, "public/icon.svg"), join(icons, "ShuttlePortal.icon", "Assets", "portal.svg"));
   if (process.platform === "darwin") {
     execFileSync("xcrun", [
