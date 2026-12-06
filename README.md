@@ -65,7 +65,7 @@ That's what this is.
 - **Import** SSH host blocks from `~/.ssh/config`.
 - **Preflight** before each connect — DNS resolution, `sshuttle` binary check, SSH batch-mode probe.
 - **Sudo pre-auth dialog** primes the sudo cache (with optional Touch ID on macOS via PAM); no terminal required.
-- **Background-friendly** — closing the window keeps the tunnel running in the tray. The first close prompts you between *minimize to tray* and *quit and disconnect*; **Tray ▸ Quit** and **⌘Q** always exit cleanly.
+- **Background-friendly** — each click on the window’s close button offers *Keep running in tray*, *Quit and disconnect*, or *Cancel*. Tray mode hides the window from the Dock or taskbar and keeps active tunnels running. Use *Open dashboard* in the tray menu to restore the window. **Tray ▸ Quit** and **⌘Q** always exit cleanly.
 
 ### Operate
 - **Live status bar** with phase, active profile, and current throughput.
@@ -203,7 +203,7 @@ This is a VPN-class tool — be explicit about trust.
 | Network changes (Wi-Fi → wired, sleep/wake) | `system::watcher` emits `NetworkChanged`; supervisor triggers an out-of-band reconnect rather than waiting for sshuttle to time out. |
 | Sudo cache expired between dialog and spawn | We use `sudo -n` so it fails fast with a clear error rather than blocking on a phantom TTY. |
 | App SIGKILL'd by OS | Privileged sshuttle child is left as orphan → next launch, the `process_scanner` detects it and the dashboard banner offers *Force kill all*. |
-| User clicks the window close button | Window guard intercepts, asks once (*minimize to tray* vs *quit*), and remembers the choice. Tray Quit and ⌘Q always exit. |
+| User clicks the window close button | The app asks whether to keep running in the tray, quit and disconnect, or cancel. Tray Quit and ⌘Q always exit. |
 | Tunnel disconnects unexpectedly with kill-switch on | Soft kill-switch overlay covers the UI until the user reconnects or clears it. |
 
 ## Configuration & data

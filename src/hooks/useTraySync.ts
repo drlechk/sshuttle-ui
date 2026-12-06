@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { onTauri, safeInvoke } from "@/services/tauri";
 import { useAppStore } from "@/store/appStore";
 import type { ConnectionPhase, Profile } from "@/types";
+import { toastError } from "@/utils/toastError";
 
 interface TrayProfilePayload {
   id: string;
@@ -92,12 +93,14 @@ export function useTraySync(): void {
     }
   }, [payload]);
 
-  // Listen for "Open settings" tray click.
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    void onTauri<void>("tray:settings", () => {
-      navRef.current("/settings");
-    }).then((u) => (unlisten = u));
-    return () => unlisten?.();
+    const settings = onTauri<void>("tray:settings", () => navRef.current("/settings"));
+    const errors = onTauri<{ title: string; message: string }>("tray:error", (error) =>
+      toastError(new Error(error.message), error.title),
+    );
+    return () => {
+      void settings.then((unlisten) => unlisten());
+      void errors.then((unlisten) => unlisten());
+    };
   }, []);
 }

@@ -24,7 +24,7 @@
 //! `DeepLinkAction` events.
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tauri_specta::Event;
 
 /// Action the frontend should perform when a deep link is opened.
@@ -111,23 +111,12 @@ pub fn parse(url: &str) -> DeepLinkAction {
     }
 }
 
-/// Pop the main window to the foreground in addition to emitting
-/// the event. Deep-link entries are almost always user-initiated
-/// from outside the app, so they should bring the app forward.
-fn focus_main_window(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.show();
-        let _ = w.unminimize();
-        let _ = w.set_focus();
-    }
-}
-
 /// Process a batch of URLs (one or many, depending on the OS).
 /// Empty input is a no-op.
 pub fn handle_urls(app: &AppHandle, urls: impl IntoIterator<Item = String>) {
     for url in urls {
         let action = parse(&url);
-        focus_main_window(app);
+        super::window_guard::open_dashboard(app);
         if let Err(e) = action.clone().emit(app) {
             tracing::warn!("deep-link emit failed for {url}: {e}");
         } else {

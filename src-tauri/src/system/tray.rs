@@ -8,7 +8,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::error::{AppError, AppResult};
 
-use super::icon_overlay;
+use super::{icon_overlay, window_guard::open_dashboard};
 
 pub const TRAY_ID: &str = "main";
 pub const TRAY_PROFILE_PREFIX: &str = "tray://connect_profile:";
@@ -94,17 +94,12 @@ pub fn install_tray(app: &AppHandle) -> AppResult<()> {
                         }
                     });
                 }
-                "tray://show" => show_main_window(app),
+                "tray://show" => open_dashboard(app),
                 "tray://settings" => {
-                    show_main_window(app);
+                    open_dashboard(app);
                     emit(app, "tray:settings");
                 }
-                "tray://quit" => {
-                    // Mark intent so the close-request guard short-circuits
-                    // and lets the app exit cleanly.
-                    crate::system::window_guard::mark_quit_requested();
-                    app.exit(0);
-                }
+                "tray://quit" => app.exit(0),
                 _ => {}
             }
         })
@@ -115,7 +110,7 @@ pub fn install_tray(app: &AppHandle) -> AppResult<()> {
                 ..
             } = event
             {
-                show_main_window(tray.app_handle());
+                open_dashboard(tray.app_handle());
             }
         })
         .build(app)?;
@@ -350,14 +345,6 @@ fn format_rate(bps: u64) -> String {
         0
     };
     format!("{:.*} {}", digits, value, units[idx])
-}
-
-fn show_main_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-    }
 }
 
 fn emit(app: &AppHandle, name: &str) {

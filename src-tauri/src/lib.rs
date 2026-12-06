@@ -63,10 +63,8 @@ pub fn run() {
                 .collect();
             if !urls.is_empty() {
                 crate::system::deep_link::handle_urls(app, urls);
-            } else if let Some(w) = app.get_webview_window("main") {
-                let _ = w.show();
-                let _ = w.unminimize();
-                let _ = w.set_focus();
+            } else {
+                system::window_guard::open_dashboard(app);
             }
         }))
         .plugin(tauri_plugin_shell::init())
@@ -115,7 +113,7 @@ pub fn run() {
             // Intercept the main window's close button so we can offer
             // "minimize to tray" instead of fully closing. Tray "Quit"
             // and Cmd+Q still exit cleanly via RunEvent::ExitRequested.
-            crate::system::window_guard::install(&handle, "main");
+            crate::system::window_guard::install(&handle)?;
 
             // Reconcile any persisted active_session row from a
             // previous run. If the process is gone the row gets closed
@@ -209,7 +207,6 @@ pub fn run() {
             sys_cmd::list_orphan_sshuttle_processes,
             sys_cmd::force_kill_all_sshuttle,
             // window / close behaviour
-            win_cmd::apply_close_choice,
             win_cmd::hide_main_window,
             win_cmd::show_main_window,
             win_cmd::quit_app,
@@ -221,6 +218,14 @@ pub fn run() {
         .expect("error while building sshuttle UI");
 
     app.run(|app_handle, event| {
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } = &event
+        {
+            system::window_guard::open_dashboard(app_handle);
+        }
         if let RunEvent::ExitRequested { .. } = &event {
             // Make sure our managed sshuttle (if any) is reaped before
             // the OS forgets about us. We bound the wait so a stuck

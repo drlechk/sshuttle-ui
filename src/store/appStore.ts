@@ -96,10 +96,6 @@ interface AppStore {
   changelogOpen: boolean;
   setChangelogOpen: (open: boolean) => void;
 
-  /** Close-button confirmation dialog visibility. */
-  closeDialogOpen: boolean;
-  setCloseDialogOpen: (open: boolean) => void;
-
   shortcutsOpen: boolean;
   setShortcutsOpen: (open: boolean) => void;
   toggleShortcuts: () => void;
@@ -141,7 +137,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   killSwitchTripped: false,
   changelogOpen: false,
-  closeDialogOpen: false,
 
   shortcutsOpen: false,
   eulaAccepted: readEulaAccepted(),
@@ -270,7 +265,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   setKillSwitchTripped: (v) => set({ killSwitchTripped: v }),
   setChangelogOpen: (open) => set({ changelogOpen: open }),
-  setCloseDialogOpen: (open) => set({ closeDialogOpen: open }),
 
   setShortcutsOpen: (open) => set({ shortcutsOpen: open }),
   toggleShortcuts: () =>

@@ -102,7 +102,6 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             sys_cmd::list_orphan_sshuttle_processes,
             sys_cmd::force_kill_all_sshuttle,
             // window / close behaviour
-            win_cmd::apply_close_choice,
             win_cmd::hide_main_window,
             win_cmd::show_main_window,
             win_cmd::quit_app,

@@ -454,14 +454,6 @@ async forceKillAllSshuttle(args: ForceKillArgs) : Promise<Result<number, string>
     else return { status: "error", error: e  as any };
 }
 },
-async applyCloseChoice(args: CloseChoiceArgs) : Promise<Result<null, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("apply_close_choice", { args }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
 async hideMainWindow() : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("hide_main_window") };
@@ -537,14 +529,7 @@ max_reconnect_attempts?: number;
  * immediate (out-of-band) reconnect without waiting for sshuttle to
  * time out on its own.
  */
-reconnect_on_network_change?: boolean; kill_switch?: boolean; minimize_to_tray?: boolean; 
-/**
- * `false` until the user has explicitly chosen between
- * "minimize to tray" and "quit" via the close-button dialog.
- * While `false`, clicking the window's close button shows that
- * dialog instead of doing anything immediately.
- */
-close_action_chosen?: boolean; notifications?: boolean; debug_logging?: boolean; default_profile_id?: string | null; log_buffer_lines?: number; 
+reconnect_on_network_change?: boolean; kill_switch?: boolean; notifications?: boolean; debug_logging?: boolean; default_profile_id?: string | null; log_buffer_lines?: number; 
 /**
  * When > 0 and a tunnel is connected, disconnect after this many
  * minutes without keyboard/mouse/scroll activity (UI thread heuristics).
@@ -554,17 +539,6 @@ export type AppVersionInfo = { version: string; tauriVersion: string; buildProfi
 export type AuditActor = "user" | "deep_link" | "tray" | "system"
 export type AuditEvent = { ts: string; actor: AuditActor; action: string; result: AuditResult; details: any }
 export type AuditResult = "success" | "failure"
-export type CloseChoiceArgs = { 
-/**
- * `"minimize"` → hide window, keep tunnel running.
- * `"quit"` → graceful exit (and tunnel teardown).
- */
-action: string; 
-/**
- * When true, persist the choice to settings so the dialog isn't
- * shown again on subsequent close-button presses.
- */
-remember?: boolean }
 export type ConnectionPhase = "idle" | "starting" | "connecting" | "connected" | "reconnecting" | "stopping" | "failed" | "disconnected"
 /**
  * Information about the active connection (or last attempted one).

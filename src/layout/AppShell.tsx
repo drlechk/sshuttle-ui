@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { Outlet } from "react-router-dom";
 
 import { ChangelogDrawer } from "@/components/ChangelogDrawer";
-import { CloseConfirmDialog } from "@/components/CloseConfirmDialog";
 import { CommandPalette } from "@/components/CommandPalette";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { EulaModal } from "@/components/EulaModal";
@@ -15,7 +14,6 @@ import { StatusBar } from "@/components/StatusBar";
 import { useBoot } from "@/hooks/useBoot";
 import { useDeepLinkRouter } from "@/hooks/useDeepLinkRouter";
 import { useIdleDisconnect } from "@/hooks/useIdleDisconnect";
-import { useCloseGuard } from "@/hooks/useCloseGuard";
 import { useKillSwitchGuard } from "@/hooks/useKillSwitch";
 import { useReconnectSupervisor } from "@/hooks/useReconnectSupervisor";
 import { useThemeClass } from "@/hooks/useThemeClass";
@@ -36,7 +34,6 @@ export function AppShell() {
   useReconnectSupervisor();
   useTraySync();
   useKillSwitchGuard();
-  useCloseGuard();
   useDeepLinkRouter();
 
   const paletteOpen = useAppStore((s) => s.paletteOpen);
@@ -86,7 +83,6 @@ export function AppShell() {
       <OnboardingModal />
       <ShortcutsOverlay />
       <ChangelogDrawer />
-      <CloseConfirmDialog />
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
