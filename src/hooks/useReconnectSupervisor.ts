@@ -7,7 +7,8 @@ import {
 import toast from "react-hot-toast";
 
 import { connectionService } from "@/services/connection";
-import { usesProfileSudo } from "@/services/tauri";
+import { commands } from "@/bindings";
+import { unwrap, isTauri, usesProfileSudo } from "@/services/tauri";
 import { sudoService } from "@/services/sudo";
 import { useAppStore } from "@/store/appStore";
 import type { ConnectionPhase, NetworkChangeReason } from "@/types";
@@ -19,6 +20,18 @@ const ACTIVE_PHASES: ConnectionPhase[] = [
   "connected",
   "reconnecting",
 ];
+
+async function notify(title: string, body?: string): Promise<void> {
+  try {
+    if (isTauri()) {
+      await unwrap(commands.sendDesktopNotification(title, body ?? null));
+    } else {
+      sendNotification({ title, body });
+    }
+  } catch (error) {
+    console.warn("Desktop notification failed", error);
+  }
+}
 
 /**
  * Auto-reconnect supervisor. Subscribes to connection-phase + network-change
@@ -95,11 +108,7 @@ export function useReconnectSupervisor(): void {
     }
 
     if (title && notifReadyRef.current) {
-      try {
-        sendNotification({ title, body });
-      } catch {
-        // permission revoked mid-session — silent fallback
-      }
+      void notify(title, body);
     }
   }, [phase, settings.notifications, profileName, message, reconnect.supervised]);
 
@@ -140,14 +149,7 @@ export function useReconnectSupervisor(): void {
           scheduledAt: null,
         });
         if (settings.notifications && notifReadyRef.current) {
-          try {
-            sendNotification({
-              title: "Auto-reconnect stopped",
-              body: `Gave up after ${max} attempts.`,
-            });
-          } catch {
-            /* noop */
-          }
+          void notify("Auto-reconnect stopped", `Gave up after ${max} attempts.`);
         }
         toast.error(`Auto-reconnect gave up after ${max} attempts`);
         return;

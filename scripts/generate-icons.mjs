@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ const render = (source, ...args) =>
 
 try {
   render("public/icon.svg", "--output", icons, "--ios-color", "#ff9566");
+  renameSync(join(icons, "icon.icns"), join(icons, "ShuttlePortal.icns"));
   const sizes = [16, 32, 64, 72, 128, 256, 512, 1024];
   render("public/icon.svg", "--output", scratch, ...sizes.flatMap((size) => ["--png", String(size)]));
   for (const size of [16, 32, 128, 256, 512, 1024]) {
@@ -25,12 +26,12 @@ try {
     }
   }
   copyFileSync(join(scratch, "72x72.png"), join(icons, "tray", "portal-macos.png"));
-  copyFileSync(join(root, "public/icon.svg"), join(icons, "icon.icon", "Assets", "portal.svg"));
+  copyFileSync(join(root, "public/icon.svg"), join(icons, "ShuttlePortal.icon", "Assets", "portal.svg"));
   if (process.platform === "darwin") {
     execFileSync("xcrun", [
-      "actool", join(icons, "icon.icon"), "--compile", scratch,
+      "actool", join(icons, "ShuttlePortal.icon"), "--compile", scratch,
       "--platform", "macosx", "--minimum-deployment-target", "10.15",
-      "--app-icon", "icon", "--output-partial-info-plist", join(scratch, "info.plist"),
+      "--app-icon", "ShuttlePortal", "--output-partial-info-plist", join(scratch, "info.plist"),
     ], { stdio: "inherit" });
     copyFileSync(join(scratch, "Assets.car"), join(icons, "Assets.car"));
   }

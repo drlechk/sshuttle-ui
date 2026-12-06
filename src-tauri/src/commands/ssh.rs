@@ -16,3 +16,29 @@ pub fn list_ssh_hosts() -> AppResult<Vec<SshHostEntry>> {
         None => Ok(vec![]),
     }
 }
+
+#[tauri::command]
+#[specta::specta]
+pub async fn review_key_permissions(app: tauri::AppHandle, path: String) -> AppResult<bool> {
+    use tauri::Manager;
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::ssh::permissions::review(&path, |question| {
+            let mut dialog = app
+                .dialog()
+                .message(question)
+                .title("Private key permissions")
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                    "Fix permissions".into(),
+                    "Keep permissions".into(),
+                ));
+            if let Some(window) = app.get_webview_window("main") {
+                dialog = dialog.parent(&window);
+            }
+            dialog.blocking_show()
+        })
+    })
+    .await?
+}

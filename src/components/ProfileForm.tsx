@@ -1,9 +1,12 @@
-import { isWindowsDesktop, usesProfileSudo } from "@/services/tauri";
-import { useCallback, useEffect, useState } from "react";
+import { isTauri, isWindowsDesktop, usesProfileSudo } from "@/services/tauri";
+import { homeDir, join } from "@tauri-apps/api/path";
+import { open } from "@tauri-apps/plugin-dialog";
+import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { KeyRound, ShieldCheck, ShieldOff } from "lucide-react";
 
 import { connectionService } from "@/services/connection";
+import { reviewKeyPermissions } from "@/services/keyPermissions";
 import { profilesService } from "@/services/profiles";
 import { systemService } from "@/services/system";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -122,6 +125,43 @@ export function ProfileForm({
     setCfg((c) => ({ ...c, ...patch }));
   }, []);
 
+  const lastReview = useRef<{ path: string; done: Promise<void> } | null>(null);
+  const reviewPath = useCallback((path: string) => {
+    if (lastReview.current?.path !== path) {
+      lastReview.current = { path, done: reviewKeyPermissions(path) };
+    }
+    return lastReview.current.done;
+  }, []);
+
+  useEffect(() => {
+    if (initial?.config.auth === "key" && initial.config.identityFile) {
+      void reviewPath(initial.config.identityFile);
+    }
+  }, [initial, reviewPath]);
+
+  const choosePrivateKey = async () => {
+    try {
+      const currentPath = cfg.identityFile || "~/.ssh";
+      const defaultPath = currentPath.startsWith("~/")
+        ? await homeDir().then((home) => join(home, currentPath.slice(2))).catch(() => undefined)
+        : currentPath;
+      const path = await open({
+        title: "Select SSH private key",
+        defaultPath,
+        multiple: false,
+        directory: false,
+        fileAccessMode: "scoped",
+      });
+      if (path !== null) {
+        updateCfg({ identityFile: path });
+        lastReview.current = null;
+        await reviewPath(path);
+      }
+    } catch (e) {
+      toastError(e);
+    }
+  };
+
   useEffect(() => {
     const t = window.setTimeout(() => {
       void connectionService
@@ -135,6 +175,7 @@ export function ProfileForm({
   const save = async () => {
     setSaving(true);
     try {
+      if (cfg.auth === "key" && cfg.identityFile) await reviewPath(cfg.identityFile);
       await onSubmit({
         name: name.trim(),
         tags: strToTags(tagsStr),
@@ -279,19 +320,36 @@ export function ProfileForm({
         </div>
 
         {cfg.auth === "key" && (
-          <label className="block space-y-1">
-            <span className="label">Private key path</span>
-            <input
-              className="input font-mono text-sm"
-              list="ssh-key-paths"
-              value={cfg.identityFile ?? ""}
-              onChange={(e) =>
-                updateCfg({
-                  identityFile: e.target.value.trim() || null,
-                })
-              }
-              placeholder="/Users/you/.ssh/id_ed25519"
-            />
+          <div className="space-y-1">
+            <label className="label" htmlFor="private-key-path">Private key path</label>
+            <div className="flex items-center gap-2">
+              <input
+                id="private-key-path"
+                className="input min-w-0 flex-1 font-mono text-sm"
+                list="ssh-key-paths"
+                value={cfg.identityFile ?? ""}
+                onChange={(e) => {
+                  lastReview.current = null;
+                  updateCfg({ identityFile: e.target.value || null });
+                }}
+                onBlur={(e) => {
+                  if (e.target.value && e.relatedTarget?.id !== "browse-private-key") {
+                    void reviewPath(e.target.value);
+                  }
+                }}
+                placeholder="~/.ssh/id_ed25519"
+              />
+              {isTauri() && (
+                <button
+                  type="button"
+                  id="browse-private-key"
+                  className="btn-secondary shrink-0"
+                  onClick={() => void choosePrivateKey()}
+                >
+                  Browse…
+                </button>
+              )}
+            </div>
             <datalist id="ssh-key-paths">
               {keys.map((k) => (
                 <option key={k.path} value={k.path}>
@@ -301,10 +359,10 @@ export function ProfileForm({
             </datalist>
             {!keys.length && (
               <p className="text-xs text-ink-500">
-                No keys auto-discovered in ~/.ssh — enter a path manually.
+                No keys auto-discovered in ~/.ssh.
               </p>
             )}
-          </label>
+          </div>
         )}
 
         {cfg.auth === "password" && (

@@ -291,6 +291,14 @@ async listSshKeys() : Promise<Result<SshKeyInfo[], string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async reviewKeyPermissions(path: string) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("review_key_permissions", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async listSshHosts() : Promise<Result<SshHostEntry[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("list_ssh_hosts") };
@@ -356,6 +364,14 @@ async secretPresence(key: string) : Promise<StoredSecret> {
 async updateTray(state: TrayState) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("update_tray", { state }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async sendDesktopNotification(title: string, body: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("send_desktop_notification", { title, body }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };

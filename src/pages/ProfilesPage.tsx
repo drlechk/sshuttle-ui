@@ -23,6 +23,7 @@ import clsx from "clsx";
 import { useConnectionStatus } from "@/hooks/useConnectionStatus";
 import { useProfileConnect } from "@/components/ProfileConnectProvider";
 import { connectionService } from "@/services/connection";
+import { reviewKeyPermissions } from "@/services/keyPermissions";
 import { profilesService } from "@/services/profiles";
 import { useAppStore } from "@/store/appStore";
 import type { NewProfile, Profile } from "@/types";
@@ -194,6 +195,15 @@ export function ProfilesPage() {
     }
   };
 
+  const reviewImportedKeys = async (profiles: Profile[]) => {
+    const paths = new Set(profiles.map(({ config }) =>
+      config.auth === "key" ? config.identityFile : null,
+    ));
+    for (const path of paths) {
+      if (path) await reviewKeyPermissions(path);
+    }
+  };
+
   const runImportSshConfig = async () => {
     try {
       const created = await profilesService.importFromSshConfig();
@@ -204,6 +214,7 @@ export function ProfilesPage() {
       );
       await loadProfiles();
       setImportKind(null);
+      await reviewImportedKeys(created);
     } catch (e) {
       toastError(e);
     }
@@ -212,12 +223,13 @@ export function ProfilesPage() {
   const runImportPasted = async () => {
     try {
       const news = mapExportToNewProfiles(importText);
-      await profilesService.importAll(JSON.stringify(news));
+      const created = await profilesService.importAll(JSON.stringify(news));
       toast.success(`Imported ${news.length} profile(s)`);
       setImportText("");
       setShowImport(false);
       await loadProfiles();
       setImportKind(null);
+      await reviewImportedKeys(created);
     } catch (e) {
       toastError(e);
     }

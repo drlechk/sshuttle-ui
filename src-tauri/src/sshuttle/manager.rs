@@ -9,7 +9,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
-use tokio::sync::Mutex;
+use tokio::sync::{watch, Mutex};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -296,26 +296,27 @@ impl SshuttleManager {
         let stderr = child.stderr.take().expect("piped stderr");
         let cancel = CancellationToken::new();
 
+        let (key_error, key_errors) = watch::channel(None);
+        let stdout_error = key_error.clone();
         let mgr_out = self.clone();
         let cancel_out = cancel.clone();
         let h1 = tokio::spawn(async move {
             let reader = BufReader::new(stdout);
-            mgr_out.read_lines(reader, false, cancel_out).await;
+            mgr_out
+                .read_lines(reader, false, cancel_out, stdout_error)
+                .await;
         });
 
         let mgr_err = self.clone();
         let cancel_err = cancel.clone();
         let h2 = tokio::spawn(async move {
             let reader = BufReader::new(stderr);
-            mgr_err.read_lines(reader, true, cancel_err).await;
+            mgr_err
+                .read_lines(reader, true, cancel_err, key_error)
+                .await;
         });
 
-        // Watcher: when child exits, update state.
-        let mgr_watch = self.clone();
         let cancel_watch = cancel.clone();
-        let h3 = tokio::spawn(async move {
-            mgr_watch.wait_for_exit(cancel_watch).await;
-        });
 
         #[cfg(unix)]
         let tracked_pids = Arc::new(RwLock::new(Vec::<u32>::new()));
@@ -324,7 +325,7 @@ impl SshuttleManager {
             *guard = Some(RunningProcess {
                 child,
                 cancel,
-                _readers: vec![h1, h2, h3],
+                _readers: vec![h1, h2],
                 #[cfg(unix)]
                 sudo,
                 #[cfg(unix)]
@@ -358,6 +359,10 @@ impl SshuttleManager {
 
         self.set_phase(ConnectionPhase::Connecting, None);
 
+        let mgr_watch = self.clone();
+        tokio::spawn(async move {
+            mgr_watch.wait_for_exit(cancel_watch, key_errors).await;
+        });
         Ok(self.state())
     }
 
@@ -502,8 +507,13 @@ impl SshuttleManager {
         self.logs(limit)
     }
 
-    async fn read_lines<R>(&self, reader: BufReader<R>, is_stderr: bool, cancel: CancellationToken)
-    where
+    async fn read_lines<R>(
+        &self,
+        reader: BufReader<R>,
+        is_stderr: bool,
+        cancel: CancellationToken,
+        key_error: watch::Sender<Option<String>>,
+    ) where
         R: tokio::io::AsyncRead + Unpin,
     {
         let mut lines = reader.lines();
@@ -513,7 +523,12 @@ impl SshuttleManager {
                 line = lines.next_line() => {
                     match line {
                         Ok(Some(text)) => {
-                            let level = classify(&text, is_stderr);
+                            let level = if let Some(hint) = key_permission_hint(&text) {
+                                key_error.send_replace(Some(hint));
+                                LogLevel::Error
+                            } else {
+                                classify(&text, is_stderr)
+                            };
                             let log = LogLine {
                                 level,
                                 line: text.clone(),
@@ -546,7 +561,11 @@ impl SshuttleManager {
         }
     }
 
-    async fn wait_for_exit(&self, cancel: CancellationToken) {
+    async fn wait_for_exit(
+        &self,
+        cancel: CancellationToken,
+        mut key_errors: watch::Receiver<Option<String>>,
+    ) {
         let mut interval = tokio::time::interval(Duration::from_millis(250));
         loop {
             tokio::select! {
@@ -562,7 +581,15 @@ impl SshuttleManager {
                     let msg = if status.success() {
                         "sshuttle exited cleanly".to_string()
                     } else {
-                        format!("sshuttle exited with status {status}")
+                        // The process may exit before its last stderr lines have been read.
+                        let _ = tokio::time::timeout(Duration::from_millis(300), async {
+                            while key_errors.changed().await.is_ok() {}
+                        })
+                        .await;
+                        key_errors
+                            .borrow()
+                            .clone()
+                            .unwrap_or_else(|| format!("sshuttle exited with status {status}"))
                     };
                     let next_phase = if status.success() {
                         ConnectionPhase::Disconnected
@@ -724,6 +751,18 @@ impl SshuttleManager {
     }
 }
 
+fn key_permission_hint(line: &str) -> Option<String> {
+    let lower = line.to_ascii_lowercase();
+    let rejected = lower.contains("unprotected private key file")
+        || (lower.contains("permissions ") && lower.contains(" are too open"))
+        || (lower.contains("load key ")
+            && (lower.ends_with("bad permissions") || lower.ends_with("permission denied")))
+        || (lower.contains("identity file ")
+            && lower.contains("not accessible: permission denied"))
+        || lower.contains("bad permissions. try removing permissions for user");
+    rejected.then(|| format!("SSH could not use a private key because of its file permissions. Open the profile to review the key and its permissions.\n{line}"))
+}
+
 fn classify(line: &str, is_stderr: bool) -> LogLevel {
     let lower = line.to_ascii_lowercase();
     if lower.contains("error") || lower.contains("fatal") {
@@ -735,5 +774,24 @@ fn classify(line: &str, is_stderr: bool) -> LogLevel {
         LogLevel::Info
     } else {
         LogLevel::Info
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::key_permission_hint;
+
+    #[test]
+    fn distinguishes_local_key_permission_errors_from_ssh_authentication_failures() {
+        for line in [
+            "Permissions 0644 for '/tmp/my key' are too open.",
+            "Load key \"/tmp/my key\": bad permissions",
+            "Warning: Identity file /private/key not accessible: Permission denied.",
+            "Bad permissions. Try removing permissions for user: Everyone on file C:/my key.",
+        ] {
+            assert!(key_permission_hint(line).unwrap().contains(line));
+        }
+        assert!(key_permission_hint("user@host: Permission denied (publickey).").is_none());
+        assert!(key_permission_hint("Host key verification failed.").is_none());
     }
 }

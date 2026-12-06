@@ -50,8 +50,17 @@ specta = { version = "=2.0.0-rc.22", features = ["chrono"] }
 specta-typescript = "=0.0.9"
 tauri-specta = { version = "=2.0.0-rc.21", features = ["derive", "typescript"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSBundle", "NSError", "NSString", "NSURL"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["block2", "UNNotificationTrigger", "UNNotificationContent", "UNNotificationRequest", "UNUserNotificationCenter"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 objc2 = "0.6"

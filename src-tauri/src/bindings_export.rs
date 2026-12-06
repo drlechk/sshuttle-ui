@@ -76,6 +76,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             ssh_imp_cmd::import_profiles_from_ssh_config,
             // ssh
             ssh_cmd::list_ssh_keys,
+            ssh_cmd::review_key_permissions,
             ssh_cmd::list_ssh_hosts,
             // dns
             dns_cmd::dns_resolve,
@@ -88,6 +89,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             sys_cmd::secret_delete,
             sys_cmd::secret_presence,
             sys_cmd::update_tray,
+            crate::system::notification::send_desktop_notification,
             // diagnostics
             diag_cmd::run_diagnostics,
             // sudo

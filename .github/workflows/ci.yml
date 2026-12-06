@@ -129,14 +129,14 @@ jobs:
           } finally {
             if (!$ui.HasExited) { $ui.CloseMainWindow() | Out-Null }
           }
-      - name: Check Windows profile launch arguments
+      - name: Check Windows profile launch arguments and private key permissions
         # The Rust lib-test executable needs the same common controls as
         # Tauri's desktop executable for TaskDialogIndirect to load.
         env:
           _LINK_: >-
             /MANIFEST:EMBED
             /MANIFESTDEPENDENCY:"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'"
-        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib windows_preview_uses_bundled_ssh_for_saved_sudo_profiles
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib windows_
       - uses: actions/upload-artifact@v4
         with:
           name: sshuttle-ui-windows-x64
