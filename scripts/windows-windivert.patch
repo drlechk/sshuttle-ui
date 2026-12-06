@@ -1,0 +1,95 @@
+--- a/packages/sshuttle/methods/windivert.py
++++ b/packages/sshuttle/methods/windivert.py
+@@ -27,7 +27,7 @@
+ 
+ ConnectionTuple = namedtuple(
+     "ConnectionTuple",
+-    ["protocol", "ip_version", "src_addr", "src_port", "dst_addr", "dst_port", "state_epoch", "state"],
++    ["protocol", "ip_version", "src_addr", "src_port", "dst_addr", "dst_port", "interface", "state_epoch", "state"],
+ )
+ 
+ 
+@@ -94,7 +94,7 @@
+         r += f") SEQ#{t.seq_num}"
+         if t.ack:
+             r += f" ACK#{t.ack_num}"
+-        r += f" WZ={t.window_size}"
++        r += f" WZ={t.window}"
+     else:
+         r += f" {p.udp=} {p.icmpv4=} {p.icmpv6=}"
+     return f"<Pkt {r}>"
+@@ -123,7 +123,7 @@
+         raise RuntimeError("ConnTrack can not be instantiated multiple times")
+ 
+     def __init__(self, name, max_connections=0) -> None:
+-        self.struct_full_tuple = Struct(">" + "".join(("B", "B", "16s", "H", "16s", "H", "L", "B")))
++        self.struct_full_tuple = Struct(">" + "".join(("B", "B", "16s", "H", "16s", "H", "I", "I", "L", "B")))
+         self.struct_src_tuple = Struct(">" + "".join(("B", "B", "16s", "H")))
+         self.struct_state_tuple = Struct(">" + "".join(("L", "B")))
+ 
+@@ -147,7 +147,7 @@
+         )
+ 
+     @synchronized_method("rlock")
+-    def add(self, proto, src_addr, src_port, dst_addr, dst_port, state):
++    def add(self, proto, src_addr, src_port, dst_addr, dst_port, state, interface=(0, 0)):
+         if not self.is_owner:
+             raise RuntimeError("Only owner can mutate ConnTrack")
+         if len(self.used_slots) >= self.max_connections:
+@@ -168,7 +168,7 @@
+         assert src_addr.version == dst_addr.version
+         ip_version = src_addr.version
+         state_epoch = int(time.time())
+-        entry = (proto, ip_version, src_addr.packed, src_port, dst_addr.packed, dst_port, state_epoch, state)
++        entry = (proto, ip_version, src_addr.packed, src_port, dst_addr.packed, dst_port, *interface, state_epoch, state)
+         packed = self.struct_full_tuple.pack(*entry)
+         self.shm_list[self.next_slot] = packed
+         self.used_slots.add(self.next_slot)
+@@ -233,7 +233,7 @@
+             if not entry:
+                 continue
+             conn = self._unpack(entry)
+-            proto, ip_version, src_addr, src_port, dst_addr, dst_port, state_epoch, state = conn
++            proto, ip_version, src_addr, src_port, dst_addr, dst_port, _, state_epoch, state = conn
+             log(f"{proto.name}/{ip_version} {src_addr}:{src_port} -> {dst_addr}:{dst_port}  {state.name}@{state_epoch}")
+ 
+     @synchronized_method("rlock")
+@@ -265,6 +265,8 @@
+             src_port,
+             dst_addr_packed,
+             dst_port,
++            if_index,
++            sub_if_index,
+             state_epoch,
+             state,
+         ) = self.struct_full_tuple.unpack(packed)
+@@ -272,7 +274,7 @@
+         src_addr = ip_address(src_addr_packed if ip_version == 6 else src_addr_packed[:4]).exploded
+         proto = IPProtocol(proto)
+         state = ConnState(state)
+-        return ConnectionTuple(proto, ip_version, src_addr, src_port, dst_addr, dst_port, state_epoch, state)
++        return ConnectionTuple(proto, ip_version, src_addr, src_port, dst_addr, dst_port, (if_index, sub_if_index), state_epoch, state)
+ 
+     def __iter__(self):
+         def conn_iter():
+@@ -459,6 +461,7 @@
+                         pkt.dst_addr,
+                         pkt.dst_port,
+                         ConnState.TCP_SYN_SENT,
++                        (0, 0) if pkt.is_loopback else pkt.interface,
+                     )
+                 if pkt.tcp.fin:
+                     # FIN sent (start of graceful close our side, and we wait for ACK)
+@@ -524,6 +527,12 @@
+                     continue
+                 pkt.src_addr = conn.dst_addr
+                 pkt.tcp.src_port = conn.dst_port
++                # A non-local peer's reply must arrive on the original interface.
++                # The captured proxy reply still has outbound loopback metadata.
++                if conn.interface[0]:
++                    pkt.interface = conn.interface
++                    pkt.direction = pydivert.Direction.INBOUND
++                    pkt.is_loopback = False
+                 w.send(pkt, recalculate_checksum=True)
+ 
+     def _connection_gc(self, ready_cb):

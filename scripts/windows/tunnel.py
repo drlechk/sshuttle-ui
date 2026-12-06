@@ -36,6 +36,14 @@ class FirewallClient(client.FirewallClient):
 
     def start(self):
         super().start()
+        # sshuttle can block indefinitely waiting for SSH or a new connection
+        # after the driver worker has died. Let the GUI observe that failure.
+        def watch_firewall():
+            if self.p.wait() != 0:
+                print("Windows firewall stopped unexpectedly.", file=sys.stderr, flush=True)
+                os._exit(1)
+
+        threading.Thread(target=watch_firewall, daemon=True).start()
         # The SSH banner arrives before the privileged worker has installed both filters.
         print("Windows tunnel ready (WinDivert filters active).", flush=True)
 

@@ -9,6 +9,8 @@ import sys
 
 import winreg
 from sshuttle import helpers
+from sshuttle.methods.windivert import repr_pkt
+from pydivert import Packet
 from tunnel import FirewallClient, destination
 
 helpers.verbose = 2
@@ -19,6 +21,11 @@ os.environ["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32")
 output = subprocess.check_output([sys.executable, "-IB", root / "tunnel.py", "--version"], text=True)
 assert output.strip() == version("sshuttle") == "2.0.0"
 subprocess.run([root / "ssh.exe", "-V"], check=True)
+
+# Exercise verbose TCP formatting even on runners that cannot load the driver.
+syn = Packet(bytes.fromhex("450000280000000040060000c0000201c0000202"
+                           "c0000bb800000001000000005002200000000000"))
+assert "WZ=8192" in repr_pkt(syn)
 
 # Opening even an empty filter would pre-load the driver and mask first-connect failures.
 if "--allow-disabled-driver" in sys.argv:

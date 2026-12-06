@@ -59,6 +59,10 @@ def main():
         for wheel in ["sshuttle.whl", "pydivert.whl"]:
             with ZipFile(fetch(wheel)) as archive:
                 archive.extractall(stage / "packages")
+        # Apply the Windows packet-formatting and reply-path fixes to the pinned wheel.
+        patch = (ROOT / "scripts/windows-windivert.patch").read_text(encoding="utf-8")
+        subprocess.run(["git", "apply", "--no-index", "--directory", stage.relative_to(ROOT).as_posix()],
+                       input=patch.encode("utf-8"), cwd=ROOT, check=True)
         if args.installer:
             driver = stage / "packages/pydivert/windivert_dll/WinDivert64.sys"
             driver.rename(driver.with_suffix(".sys.incoming"))
