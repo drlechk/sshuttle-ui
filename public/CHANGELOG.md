@@ -1,3 +1,10 @@
+## [1.2.1](https://github.com/drlechk/sshuttle-ui/compare/v1.2.0...v1.2.1) (2026-12-06)
+
+### Bug Fixes
+
+* **windows:** deliver tunnel replies on the original network adapter ([1e4f75f](https://github.com/drlechk/sshuttle-ui/commit/1e4f75ffa02754af1bb90cbf08b33c70ac1618f3))
+* **windows:** use branded tray artwork and verify TCP redirection ([41ccb0d](https://github.com/drlechk/sshuttle-ui/commit/41ccb0d0dc2d1da44c13dbaf7a30b9699608dd79))
+
 ## [1.2.0](https://github.com/drlechk/sshuttle-ui/compare/v1.1.2...v1.2.0) (2026-12-06)
 
 ### Features
