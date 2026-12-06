@@ -6,6 +6,8 @@ import os
 import socket
 import struct
 import sys
+import threading
+import time
 
 
 class LogStream:
@@ -59,6 +61,35 @@ def destination_query(method, line):
     return True
 
 
+def wait_for_firewall_ready(method, sshuttle_pid):
+    from sshuttle.methods.windivert import ConnTrack, WINDIVERT_MAX_CONNECTIONS
+
+    method.conntrack = ConnTrack(f"sshuttle-windivert-{sshuttle_pid}", WINDIVERT_MAX_CONNECTIONS)
+    if not method.conntrack.is_owner:
+        raise RuntimeError("The Windows firewall connection table is already in use.")
+
+    def run(target, ready):
+        try:
+            target(ready.set)
+            raise RuntimeError("worker stopped unexpectedly")
+        except Exception as error:
+            # The main thread may already be blocked in a control-channel read.
+            # Exiting this dedicated worker releases both driver handles and wakes the client.
+            try:
+                print(f"WinDivert error in {target.__name__}: {error}", file=sys.stderr, flush=True)
+            finally:
+                os._exit(1)
+
+    # Open the reply filter before redirecting outbound connections. Serial startup
+    # also keeps the first two handles from racing to load the driver on a fresh install.
+    deadline = time.monotonic() + 30
+    for target in (method._ingress_divert, method._egress_divert, method._connection_gc):
+        ready = threading.Event()
+        threading.Thread(target=run, args=(target, ready), name=target.__name__, daemon=True).start()
+        if not ready.wait(max(0, deadline - time.monotonic())):
+            raise TimeoutError(f"WinDivert {target.__name__} did not become ready within 30 seconds.")
+
+
 def main():
     port, token, verbosity = sys.argv[1:]
     # The worker may start in a different security context. Use the OS system
@@ -84,6 +115,7 @@ def main():
                 helpers.verbose = int(verbosity)
                 windivert.Method.firewall_command = destination_query
                 windivert.Method._get_bind_address_for_port = bind_address
+                windivert.Method.wait_for_firewall_ready = wait_for_firewall_ready
                 firewall.main("windivert", False)
             except Exception as error:
                 print(f"Firewall error: {error}", file=sys.stderr)

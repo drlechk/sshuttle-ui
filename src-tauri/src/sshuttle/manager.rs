@@ -295,6 +295,7 @@ impl SshuttleManager {
         let stdout = child.stdout.take().expect("piped stdout");
         let stderr = child.stderr.take().expect("piped stderr");
         let cancel = CancellationToken::new();
+        self.set_phase(ConnectionPhase::Connecting, None);
 
         let (key_error, key_errors) = watch::channel(None);
         let stdout_error = key_error.clone();
@@ -356,8 +357,6 @@ impl SshuttleManager {
                 );
             });
         }
-
-        self.set_phase(ConnectionPhase::Connecting, None);
 
         let mgr_watch = self.clone();
         tokio::spawn(async move {
@@ -540,9 +539,7 @@ impl SshuttleManager {
                                 line: log.line,
                                 timestamp: log.timestamp,
                             });
-                            // Heuristic: sshuttle prints "client: Connected." when
-                            // the tunnel is fully up.
-                            if text.contains("Connected") || text.contains("connected") {
+                            if signals_connected(&text, is_stderr) {
                                 let cur = self.state.read().phase;
                                 if matches!(
                                     cur,
@@ -751,6 +748,13 @@ impl SshuttleManager {
     }
 }
 
+fn signals_connected(line: &str, is_stderr: bool) -> bool {
+    if cfg!(windows) {
+        return !is_stderr && line == "Windows tunnel ready (WinDivert filters active).";
+    }
+    line.contains("Connected") || line.contains("connected")
+}
+
 fn key_permission_hint(line: &str) -> Option<String> {
     let lower = line.to_ascii_lowercase();
     let rejected = lower.contains("unprotected private key file")
@@ -780,6 +784,17 @@ fn classify(line: &str, is_stderr: bool) -> LogLevel {
 #[cfg(test)]
 mod tests {
     use super::key_permission_hint;
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_connected_requires_local_firewall_acknowledgement() {
+        use super::signals_connected;
+        let ready = "Windows tunnel ready (WinDivert filters active).";
+        assert!(signals_connected(ready, false));
+        assert!(!signals_connected(ready, true));
+        assert!(!signals_connected("c : Connected to server.", true));
+        assert!(!signals_connected("Disconnected", false));
+    }
 
     #[test]
     fn distinguishes_local_key_permission_errors_from_ssh_authentication_failures() {

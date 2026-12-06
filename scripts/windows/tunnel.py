@@ -34,6 +34,11 @@ class FirewallClient(client.FirewallClient):
         self.method = client.get_method("windivert")
         self.method.set_firewall(self)
 
+    def start(self):
+        super().start()
+        # The SSH banner arrives before the privileged worker has installed both filters.
+        print("Windows tunnel ready (WinDivert filters active).", flush=True)
+
 
 def destination(method, sock):
     # The privileged driver owns the connection table. Query over the same
