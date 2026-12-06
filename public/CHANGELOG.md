@@ -1,3 +1,9 @@
+## [1.2.0](https://github.com/drlechk/sshuttle-ui/compare/v1.1.2...v1.2.0) (2026-12-06)
+
+### Features
+
+* **profiles:** select private keys and offer to fix their permissions ([4a59754](https://github.com/drlechk/sshuttle-ui/commit/4a59754d8ed33df32be64e68bb8ce861ebdee3b7))
+
 ## [1.1.2](https://github.com/drlechk/sshuttle-ui/compare/v1.1.1...v1.1.2) (2026-12-05)
 
 ### Bug Fixes
