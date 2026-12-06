@@ -115,6 +115,27 @@ jobs:
           $runtime = Join-Path $installDir 'windows-runtime'
           $driver = Join-Path $runtime 'packages/pydivert/windivert_dll/WinDivert64.sys'
           if ((Get-AuthenticodeSignature $driver).Status -ne 'Valid') { throw 'WinDivert signature check failed' }
+          $expected = (Get-FileHash 'src-tauri/windows-runtime/packages/pydivert/windivert_dll/WinDivert64.sys.incoming').Hash
+          # Simulate the sharing restriction of a driver that is already in use.
+          $handle = [IO.File]::Open($driver, 'Open', 'Read', 'Read')
+          try {
+            $repair = Start-Process $setup.FullName -ArgumentList "/S /D=$installDir" -Wait -PassThru
+            if ($repair.ExitCode) { throw "Reinstall with identical locked driver failed ($($repair.ExitCode))" }
+          } finally {
+            $handle.Dispose()
+          }
+          if ((Get-FileHash $driver).Hash -ne $expected) { throw 'Unexpected installed driver' }
+          [IO.File]::WriteAllText($driver, 'CI fixture for an outdated driver')
+          $handle = [IO.File]::Open($driver, 'Open', 'Read', 'Read')
+          try {
+            $repair = Start-Process $setup.FullName -ArgumentList "/S /D=$installDir" -Wait -PassThru
+            if (!$repair.ExitCode) { throw 'Setup accepted a different locked driver' }
+            if ([IO.File]::ReadAllText($driver) -ne 'CI fixture for an outdated driver') { throw 'Locked driver changed' }
+          } finally {
+            $handle.Dispose()
+          }
+          $repair = Start-Process $setup.FullName -ArgumentList "/S /D=$installDir" -Wait -PassThru
+          if ($repair.ExitCode -or (Get-FileHash $driver).Hash -ne $expected) { throw 'Driver repair after unlock failed' }
           & "$runtime/python.exe" -IB scripts/check-windows-engine.py --allow-disabled-driver
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:SSHUTTLE_UI_SSH_ASKPASS = '1'

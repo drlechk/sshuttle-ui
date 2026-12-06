@@ -1,6 +1,6 @@
 {
   "build": {
-    "beforeBuildCommand": "python scripts/prepare-windows-engine.py && npm run build",
+    "beforeBuildCommand": "python scripts/prepare-windows-engine.py --installer && npm run build",
     "beforeDevCommand": "python scripts/prepare-windows-engine.py && npm run dev"
   },
   "bundle": {
@@ -12,7 +12,8 @@
     },
     "windows": {
       "nsis": {
-        "installMode": "perMachine"
+        "installMode": "perMachine",
+        "installerHooks": "windows/installer-hooks.nsh"
       },
       "webviewInstallMode": {
         "type": "offlineInstaller"

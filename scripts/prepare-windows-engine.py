@@ -1,4 +1,5 @@
 """Stage the relocatable native AMD64 tunnel runtime for the Windows installer."""
+import argparse
 import hashlib
 import os
 from pathlib import Path
@@ -42,6 +43,9 @@ def fetch(name):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--installer", action="store_true", help="Stage the driver for the NSIS install hook")
+    args = parser.parse_args()
     if os.getenv("TAURI_ENV_ARCH", "x86_64") != "x86_64":
         raise SystemExit("The Windows runtime requires the x86_64 target.")
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -55,6 +59,9 @@ def main():
         for wheel in ["sshuttle.whl", "pydivert.whl"]:
             with ZipFile(fetch(wheel)) as archive:
                 archive.extractall(stage / "packages")
+        if args.installer:
+            driver = stage / "packages/pydivert/windivert_dll/WinDivert64.sys"
+            driver.rename(driver.with_suffix(".sys.incoming"))
         with ZipFile(fetch("OpenSSH-Win64.zip")) as archive:
             for file in ["ssh.exe", "ssh-sk-helper.exe", "ssh-pkcs11-helper.exe", "libcrypto.dll",
                          "LICENSE.txt", "NOTICE.txt"]:
