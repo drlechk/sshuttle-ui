@@ -9,8 +9,8 @@
     <path fill="#ff9566" d="M0 0h720v720H0z"/>
     <path fill="#24201d" d="M129 522V346c0-126 102-227 226-227 131 0 236 103 236 232v192h-81V351c0-88-67-157-153-157-84 0-147 66-147 152v176Z"/>
     <path fill="#24201d" d="M-12 584c153-26 338-74 385-111 24-19 4-28-56-35 91-1 141 17 141 48 0 75-216 141-470 195Z"/>
-    <path d="M442 0h278v267C566 266 443 150 442 0Z" fill="#2256bb"/>
-    <g transform="translate(533 71) scale(1.55)" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round">
+    <path d="M422 0h298v167H511c-51 0-89-37-89-89Z" fill="#0072a9"/>
+    <g transform="translate(478 59) scale(1.78)" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round">
       <ellipse cx="22" cy="24" rx="16" ry="20"/>
       <path d="M82 9c-3-4-7-5-12-5-12 0-18 9-18 20s6 20 18 20c5 0 9-1 13-6"/>
     </g>
