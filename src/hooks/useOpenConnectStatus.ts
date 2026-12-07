@@ -1,3 +1,4 @@
+import { hasOpenConnect } from "@/edition";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { commands, type OcStatus } from "@/bindings";
@@ -11,17 +12,17 @@ export function useOpenConnectStatus() {
   });
   const [runtime, setRuntime] = useState<string | null>(null);
   useEffect(() => {
-    if (isTauri()) void commands.ocRuntime().then(setRuntime).catch(() => setRuntime("Version unavailable"));
+    if (hasOpenConnect && isTauri()) void commands.ocRuntime().then(setRuntime).catch(() => setRuntime("Version unavailable"));
   }, []);
   const sequence = useRef(0);
   const refresh = useCallback(async () => {
-    if (!isTauri()) return;
+    if (!hasOpenConnect || !isTauri()) return;
     const request = ++sequence.current;
     const next = await commands.ocStatus();
     if (request === sequence.current) setStatus(next);
   }, []);
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!hasOpenConnect || !isTauri()) return;
     let live = true;
     const update = () => {
       if (live) void refresh().catch(() => {});

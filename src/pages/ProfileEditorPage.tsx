@@ -1,3 +1,4 @@
+import { hasOpenConnect } from "@/edition";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -71,7 +72,7 @@ export function ProfileEditorPage() {
           {isNew ? "New profile" : `Edit ${profile?.name ?? "profile"}`}
         </h1>
         <p className="mt-1 text-sm text-ink-400">
-          Configure the SSH tunnel and its optional OpenConnect VPN endpoint.
+          {hasOpenConnect ? "Configure the SSH tunnel and its optional OpenConnect VPN endpoint." : "Configure the SSH tunnel and routing options."}
         </p>
       </header>
 

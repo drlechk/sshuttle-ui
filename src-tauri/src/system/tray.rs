@@ -118,11 +118,13 @@ pub fn install_tray(app: &AppHandle) -> AppResult<()> {
         })
         .build(app)?;
     // Keep this permanent row live even when the main webview is suspended.
+    #[cfg(not(standard_edition))]
     let vpn_item = menu.items["tray://vpn_status"]
         .as_menuitem()
         .unwrap()
         .clone();
     app.manage(Mutex::new(menu));
+    #[cfg(not(standard_edition))]
     if let Some(runtime) = app.try_state::<crate::commands::openconnect::OpenConnect>() {
         let mut status = runtime.subscribe();
         tauri::async_runtime::spawn(async move {
@@ -259,6 +261,7 @@ fn menu_rows(state: &TrayState) -> Vec<Row> {
         rows.push(Row::item("tray://stats", format_stats(state), false));
     }
     // The OpenConnect status receiver updates this item's native title.
+    #[cfg(not(standard_edition))]
     rows.push(Row::item(
         "tray://vpn_status",
         "OpenConnect VPN · disconnected",

@@ -24,28 +24,32 @@ subprocess.run([root / "ssh.exe", "-V"], check=True)
 
 # Exercise the packaged VPN worker, including its private console, named pipe
 # and first TLS write, without depending on an external VPN or credentials.
-vpn_version = subprocess.check_output([root / "openconnect/openconnect.exe", "--version"], text=True)
-assert "OpenConnect version v9.21" in vpn_version
-with socket.socket() as gateway:
-    gateway.bind(("127.0.0.1", 0))
-    gateway.listen()
-    gateway.settimeout(15)
-    endpoint = f"https://127.0.0.1:{gateway.getsockname()[1]}"
-    with subprocess.Popen([sys.executable, "-IB", root / "openconnect_session.py",
-                           "--protocol=anyconnect", "--non-inter", "--passwd-on-stdin",
-                           "--user", "fixture", "--", endpoint], stdin=subprocess.PIPE,
-                          stderr=subprocess.PIPE) as vpn:
-        try:
-            vpn.stdin.write("synthetic-ü\n123456\n".encode())
-            vpn.stdin.flush()
-            with gateway.accept()[0] as peer:
-                peer.settimeout(10)
-                assert peer.recv(1) == b"\x16", "Expected a TLS ClientHello"
-        finally:
-            vpn.stdin.close()
-            vpn.wait(timeout=12)
-        assert b"synthetic-" not in vpn.stderr.read()
-print("Bundled OpenConnect version, Windows worker, TLS startup and teardown verified.")
+if os.environ.get("VITE_SHUTTLE_EDITION") == "standard":
+    assert not (root / "openconnect").exists()
+    assert not (root / "openconnect_session.py").exists()
+else:
+    vpn_version = subprocess.check_output([root / "openconnect/openconnect.exe", "--version"], text=True)
+    assert "OpenConnect version v9.21" in vpn_version
+    with socket.socket() as gateway:
+        gateway.bind(("127.0.0.1", 0))
+        gateway.listen()
+        gateway.settimeout(15)
+        endpoint = f"https://127.0.0.1:{gateway.getsockname()[1]}"
+        with subprocess.Popen([sys.executable, "-IB", root / "openconnect_session.py",
+                               "--protocol=anyconnect", "--non-inter", "--passwd-on-stdin",
+                               "--user", "fixture", "--", endpoint], stdin=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as vpn:
+            try:
+                vpn.stdin.write("synthetic-ü\n123456\n".encode())
+                vpn.stdin.flush()
+                with gateway.accept()[0] as peer:
+                    peer.settimeout(10)
+                    assert peer.recv(1) == b"\x16", "Expected a TLS ClientHello"
+            finally:
+                vpn.stdin.close()
+                vpn.wait(timeout=12)
+            assert b"synthetic-" not in vpn.stderr.read()
+    print("Bundled OpenConnect version, Windows worker, TLS startup and teardown verified.")
 
 # Exercise verbose TCP formatting even on runners that cannot load the driver.
 syn = Packet(bytes.fromhex("450000280000000040060000c0000201c0000202"

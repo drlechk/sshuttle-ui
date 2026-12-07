@@ -6,7 +6,14 @@ const host = process.env.TAURI_DEV_HOST;
 
 // https://vitejs.dev/config/
 export default defineConfig(() => ({
-  plugins: [react()],
+  plugins: [react(), {
+    name: "edition-title",
+    transformIndexHtml(html) {
+      return process.env.VITE_SHUTTLE_EDITION === "standard"
+        ? html.replace("OC Shuttle UI", "sshuttle UI").replace('href="/icon.svg"', 'href="/standard-icon.svg"')
+        : html;
+    },
+  }],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

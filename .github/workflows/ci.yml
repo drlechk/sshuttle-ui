@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, OCShuttle-ui]
   pull_request:
   workflow_dispatch:
 
@@ -33,6 +33,9 @@ jobs:
 
       - name: TypeScript
         run: npm run typecheck
+
+      - name: Check release packages and download links
+        run: python3 scripts/check-release-packages.py
 
       - name: Production frontend bundle
         run: npm run build
@@ -90,6 +93,13 @@ jobs:
         run: cargo build --manifest-path src-tauri/Cargo.toml
 
   windows-x64:
+    name: Windows x64 · ${{ matrix.edition }}
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [standard, openconnect]
+    env:
+      VITE_SHUTTLE_EDITION: ${{ matrix.edition }}
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -108,8 +118,9 @@ jobs:
         with:
           workspaces: src-tauri -> target
       - run: npm ci
+      - run: node scripts/prepare-tauri-ci-config.mjs
       - name: Build standalone installer
-        run: npm run app:build -- --target x86_64-pc-windows-msvc --bundles nsis
+        run: npm run app:build -- --config src-tauri/tauri.ci.conf.json --target x86_64-pc-windows-msvc --bundles nsis
       - name: Install and verify native runtime
         shell: pwsh
         run: |
@@ -168,6 +179,6 @@ jobs:
           cargo test --locked --manifest-path src-tauri/Cargo.toml --lib system::icon_overlay::tests
       - uses: actions/upload-artifact@v4
         with:
-          name: sshuttle-ui-windows-x64
+          name: sshuttle-ui-${{ matrix.edition }}-windows-x64
           path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
           if-no-files-found: error

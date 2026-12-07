@@ -49,3 +49,5 @@ src-tauri/engine/aarch64/
 src-tauri/engine/x86_64/
 src-tauri/windows-runtime/
 src-tauri/tauri.ci.conf.json
+src-tauri/engine-standard/aarch64/
+src-tauri/engine-standard/x86_64/

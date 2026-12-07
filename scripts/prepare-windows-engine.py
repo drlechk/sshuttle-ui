@@ -74,20 +74,23 @@ def main():
                          "LICENSE.txt", "NOTICE.txt"]:
                 (stage / ("OpenSSH-" + file if file.endswith(".txt") else file)).write_bytes(
                     archive.read(f"OpenSSH-Win64/{file}"))
-        # Extract the pinned upstream CLI, libraries, Wintun and route script
-        # without running its installer or altering a system OpenConnect install.
-        seven_zip = shutil.which("7z") or shutil.which("7zz")
-        if not seven_zip:
-            raise SystemExit("Install 7-Zip to package the OpenConnect Windows runtime.")
-        oc = stage / "openconnect"
-        subprocess.run([seven_zip, "e", "-y", f"-o{oc}", str(fetch("openconnect-9.21-x64.exe")),
-                        "openconnect.exe", "*.dll", "vpnc-script-win.js", "-x!$PLUGINSDIR/*"],
-                       stdout=subprocess.DEVNULL, check=True)
-        for name in ["openconnect.exe", "libopenconnect-5.dll", "wintun.dll", "vpnc-script-win.js"]:
-            if not (oc / name).is_file():
-                raise ValueError(f"OpenConnect package missing {name}")
+        with_vpn = os.environ.get("VITE_SHUTTLE_EDITION") != "standard"
+        if with_vpn:
+            # Extract the pinned upstream CLI, libraries, Wintun and route script
+            # without running its installer or altering a system OpenConnect install.
+            seven_zip = shutil.which("7z") or shutil.which("7zz")
+            if not seven_zip:
+                raise SystemExit("Install 7-Zip to package the OpenConnect Windows runtime.")
+            oc = stage / "openconnect"
+            subprocess.run([seven_zip, "e", "-y", f"-o{oc}", str(fetch("openconnect-9.21-x64.exe")),
+                            "openconnect.exe", "*.dll", "vpnc-script-win.js", "-x!$PLUGINSDIR/*"],
+                           stdout=subprocess.DEVNULL, check=True)
+            for name in ["openconnect.exe", "libopenconnect-5.dll", "wintun.dll", "vpnc-script-win.js"]:
+                if not (oc / name).is_file():
+                    raise ValueError(f"OpenConnect package missing {name}")
         for file in (ROOT / "scripts/windows").glob("*.py"):
-            shutil.copyfile(file, stage / file.name)
+            if with_vpn or file.name != "openconnect_session.py":
+                shutil.copyfile(file, stage / file.name)
         if DEST.exists():
             shutil.rmtree(DEST)
         stage.rename(DEST)

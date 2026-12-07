@@ -1,3 +1,4 @@
+import { hasOpenConnect, productName } from "@/edition";
 import { useOutletContext } from "react-router-dom";
 import type { useOpenConnectStatus } from "@/hooks/useOpenConnectStatus";
 import { useCallback, useEffect, useState } from "react";
@@ -85,7 +86,7 @@ export function AboutPage() {
       </header>
 
       <section className="card space-y-4 text-sm">
-        <h2 className="text-sm font-semibold text-ink-200">sshuttle UI</h2>
+        <h2 className="text-sm font-semibold text-ink-200">{productName}</h2>
         {versionBusy && (
           <p className="text-ink-500">Loading version information…</p>
         )}
@@ -113,10 +114,12 @@ export function AboutPage() {
                 {version.tauriVersion}
               </dd>
             </div>
-            <div>
-              <dt className="text-ink-500">OpenConnect runtime</dt>
-              <dd className="font-mono text-ink-100">{runtime ?? "—"}</dd>
-            </div>
+            {hasOpenConnect && (
+              <div>
+                <dt className="text-ink-500">OpenConnect runtime</dt>
+                <dd className="font-mono text-ink-100">{runtime ?? "—"}</dd>
+              </div>
+            )}
             {env && (
               <>
                 <div>

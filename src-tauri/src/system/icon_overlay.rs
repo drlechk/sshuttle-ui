@@ -4,9 +4,17 @@ use tauri::{image::Image, tray::TrayIcon};
 use crate::error::AppResult;
 
 #[cfg(any(target_os = "macos", windows))]
-const PORTAL: &[u8] = include_bytes!("../../icons/tray/portal-color.png");
+const PORTAL: &[u8] = if cfg!(standard_edition) {
+    include_bytes!("../../icons/standard/tray/portal-color.png")
+} else {
+    include_bytes!("../../icons/tray/portal-color.png")
+};
 #[cfg(not(any(target_os = "macos", windows)))]
-const PORTAL: &[u8] = include_bytes!("../../icons/tray/portal.png");
+const PORTAL: &[u8] = if cfg!(standard_edition) {
+    include_bytes!("../../icons/standard/tray/portal.png")
+} else {
+    include_bytes!("../../icons/tray/portal.png")
+};
 const BADGE: &[u8] = include_bytes!("../../icons/tray/badge.png");
 
 pub fn default_icon() -> tauri::Result<Image<'static>> {

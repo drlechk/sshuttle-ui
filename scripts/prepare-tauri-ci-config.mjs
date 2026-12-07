@@ -34,6 +34,25 @@ const signingEnabled =
 // complete base config here would replace the Windows runtime staging hook.
 const config = { bundle: {}, plugins: { updater: null } };
 
+const edition = process.env.VITE_SHUTTLE_EDITION ?? "openconnect";
+if (!["standard", "openconnect"].includes(edition)) throw new Error("Unknown Shuttle edition");
+if (edition === "standard") {
+  const base = JSON.parse(fs.readFileSync(path.join(root, "src-tauri/tauri.conf.json"), "utf8"));
+  config.productName = "sshuttle UI";
+  config.app = {
+    windows: base.app.windows.map((win) => win.label === "main" ? { ...win, title: config.productName } : win),
+  };
+  config.bundle.icon = base.bundle.icon.map((file) => file.replace("icons/", "icons/standard/"));
+  config.bundle.linux = { deb: { depends: ["sshuttle"] }, rpm: { depends: null } };
+  const targetOS = process.env.TAURI_ENV_PLATFORM ?? process.platform;
+  if (targetOS === "darwin" || targetOS === "macos") {
+    config.bundle.resources = {
+      "engine/": null, "engine-standard/": "engine/",
+      "icons/Assets.car": null, "icons/standard/Assets.car": "Assets.car",
+    };
+  }
+}
+
 if (signingEnabled) {
   config.bundle.createUpdaterArtifacts = true;
   config.plugins.updater = {

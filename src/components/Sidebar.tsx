@@ -1,3 +1,4 @@
+import { hasOpenConnect, productIcon, productName } from "@/edition";
 import { isTauri } from "@tauri-apps/api/core";
 import { platform } from "@tauri-apps/plugin-os";
 import { useEffect, useState } from "react";
@@ -20,7 +21,7 @@ const STORAGE_KEY = "sshuttle-sidebar-collapsed";
 
 const links = [
   { to: "/", icon: LayoutDashboard, label: "Dashboard" },
-  { to: "/openconnect", icon: Cable, label: "OpenConnect" },
+  ...(hasOpenConnect ? [{ to: "/openconnect", icon: Cable, label: "OpenConnect" }] : []),
   { to: "/profiles", icon: ListTree, label: "SSH Profiles" },
   { to: "/logs", icon: ScrollText, label: "Logs" },
   { to: "/dns", icon: Globe, label: "DNS" },
@@ -62,10 +63,10 @@ export function Sidebar() {
       <div className={cn("flex items-center gap-2 pb-4", collapsed ? "justify-center px-2" : "px-4")}>
         {!collapsed && (
           <>
-            <img src="/icon.svg" width={36} height={36} alt="" className="shrink-0" />
+            <img src={productIcon} width={36} height={36} alt="" className="shrink-0" />
             <div className="flex-1">
               <div className="whitespace-nowrap text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">
-                OC Shuttle UI
+                {productName}
               </div>
               <div className="text-lg font-semibold text-ink-100 light:text-ink-900">
                 VPN Control

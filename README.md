@@ -22,7 +22,7 @@ This repository is a fork of **Amoxine/sshuttle-ui**. The original project provi
 - **Linux connection profiles.** Each profile can remember whether to start sshuttle with sudo, so reconnecting to a host uses the same privilege setting as the original connection.
 - **Desktop fixes.** The macOS window controls have their own space above the title, and traffic updates preserve the tray's Disconnect action. About shows the bundled sshuttle version so users can identify the engine when troubleshooting.
 - **Privacy.** This fork removed crash reporting, automatic update checks and third-party connectivity probes so that opening the client or viewing diagnostics does not contact those services.
-- **Downloads for each release.** CI publishes a universal macOS DMG, a Windows x64 installer and Linux DEB, RPM and AppImage packages for both x86-64 and ARM64. It checks that every package is present before publishing, so users can install the current version without compiling it. Linux packages use the system sshuttle installation.
+- **Downloads for each release.** Choose **Standard** for SSH tunnels or **OpenConnect** for VPN and SSH. Both editions provide a universal macOS DMG, a Windows x64 installer and Linux DEB, RPM and AppImage packages for x86-64 and ARM64. OpenConnect download filenames start with `OpenConnect-Shuttle-UI_`.
 
 ### Tired of running plain `sshuttle` from a terminal?
 
@@ -102,7 +102,7 @@ That's what this is.
    - Debian/Ubuntu: `sudo apt install sshuttle`
    - Fedora/RHEL: `sudo dnf install sshuttle`
    - From source: `pipx install sshuttle`
-2. Download the installer for your OS from **[the latest release](https://github.com/drlechk/sshuttle-ui/releases/latest)**.
+2. On the **[release page](https://github.com/drlechk/sshuttle-ui/releases/latest)**, find your operating system and choose the installer from the **Standard · SSH** or **OpenConnect · VPN + SSH** column.
 3. Launch the app, create a profile, click **Connect**.
 
 About shows the version reported by the bundled sshuttle executable. Linux and development runs outside the macOS bundle search the system for sshuttle.
@@ -325,7 +325,7 @@ Releases are fully automated on `main`:
 
 1. **Push a [Conventional Commit](https://www.conventionalcommits.org/)** — e.g. `feat: …` or `fix: …` (chore/docs-only commits do not release).
 2. After CI passes on `main`, semantic-release prepares the version, changelog, tag and release notes.
-3. The packaging workflow builds missing installers from that tag and publishes once all eight files are uploaded. macOS uses one universal DMG for Intel and Apple Silicon. Linux provides DEB, RPM and AppImage for x86-64 and ARM64. Windows uses an x64 NSIS installer with the bundled WinDivert driver.
+3. The packaging workflow builds both editions from the tagged commit. It verifies all 16 installers and adds a download table to the release notes before publishing.
 
 Details, signing, and manual overrides: **[`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md)**.
 

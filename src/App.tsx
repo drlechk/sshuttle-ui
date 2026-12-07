@@ -1,3 +1,4 @@
+import { hasOpenConnect } from "@/edition";
 import { Suspense, lazy } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
@@ -45,7 +46,7 @@ const AuditLogPage = lazy(() =>
 );
 
 export default function App() {
-  if (isTauri() && getCurrentWebviewWindow().label.startsWith("vpn-login-")) {
+  if (hasOpenConnect && isTauri() && getCurrentWebviewWindow().label.startsWith("vpn-login-")) {
     return <OpenConnectLogin standalone />;
   }
   return (
@@ -59,7 +60,7 @@ export default function App() {
             </ProfileConnectProvider>
           }>
             <Route index element={<DashboardPage />} />
-            <Route path="openconnect" element={<OpenConnectPage />} />
+            {hasOpenConnect && <Route path="openconnect" element={<OpenConnectPage />} />}
             <Route path="profiles" element={<ProfilesPage />} />
             <Route path="profiles/new" element={<ProfileEditorPage />} />
             <Route path="profiles/:id/edit" element={<ProfileEditorPage />} />

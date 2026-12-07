@@ -250,6 +250,7 @@ impl Default for OpenConnect {
 }
 
 impl OpenConnect {
+    #[cfg(not(standard_edition))]
     pub(crate) fn subscribe(&self) -> watch::Receiver<OcStatus> {
         self.status.subscribe()
     }
@@ -718,6 +719,11 @@ pub async fn ensure_connected(
     host: PromptHost,
 ) -> AppResult<Option<std::net::SocketAddr>> {
     let runtime = app.state::<OpenConnect>();
+    if cfg!(standard_edition) {
+        return Err(AppError::Invalid(
+            "This profile requires OC Shuttle UI to connect its VPN.".into(),
+        ));
+    }
     let observed = runtime.status.subscribe();
     let joining = {
         let s = observed.borrow();

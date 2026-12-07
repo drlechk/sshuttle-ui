@@ -136,7 +136,8 @@ exec "${0%/*}/python3.13" -IB -c 'import sys; sys.argv.pop(0); from sshuttle.cmd
         shutil.copy2(archive, runtime)
     for binary in ["python3.13", "sshpass"]:
         subprocess.run(["lipo", bin_dir / binary, "-verify_arch", darwin_arch], check=True)
-    bundle_openconnect(arch, bin_dir, work)
+    if os.environ.get("VITE_SHUTTLE_EDITION") != "standard":
+        bundle_openconnect(arch, bin_dir, work)
     return runtime
 
 
@@ -152,10 +153,11 @@ def main():
     if target == "arm64":
         target = "aarch64"
     arches = list(PYTHON_DIGESTS) if target == "universal" else [target]
+    dest_root = TAURI / ("engine-standard" if os.environ.get("VITE_SHUTTLE_EDITION") == "standard" else "engine")
     for arch in arches:
         with tempfile.TemporaryDirectory(dir=CACHE) as temp:
             payload = build_runtime(arch, sshuttle, sshpass, Path(temp))
-            dest = TAURI / "engine" / arch
+            dest = dest_root / arch
             if dest.exists():
                 shutil.rmtree(dest)
             payload.rename(dest)

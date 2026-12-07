@@ -1,3 +1,4 @@
+import { hasOpenConnect } from "@/edition";
 import { useEffect } from "react";
 import { Outlet } from "react-router-dom";
 
@@ -81,7 +82,7 @@ export function AppShell() {
         </main>
       </div>
       <StatusBar openConnect={openConnect.status} />
-      <OpenConnectLogin />
+      {hasOpenConnect && <OpenConnectLogin />}
       <EulaModal />
       <KillSwitchOverlay />
       <OnboardingModal />

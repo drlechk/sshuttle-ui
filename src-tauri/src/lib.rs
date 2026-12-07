@@ -145,14 +145,23 @@ pub fn run() {
             conn_cmd::stop,
             conn_cmd::restart,
             conn_cmd::preview_command,
+            #[cfg(not(standard_edition))]
             oc_cmd::oc_settings,
+            #[cfg(not(standard_edition))]
             oc_cmd::oc_status,
+            #[cfg(not(standard_edition))]
             oc_cmd::oc_runtime,
+            #[cfg(not(standard_edition))]
             oc_cmd::oc_save,
+            #[cfg(not(standard_edition))]
             oc_cmd::oc_delete,
+            #[cfg(not(standard_edition))]
             oc_cmd::oc_pending,
+            #[cfg(not(standard_edition))]
             oc_cmd::oc_reply,
+            #[cfg(not(standard_edition))]
             oc_cmd::oc_connect,
+            #[cfg(not(standard_edition))]
             oc_cmd::oc_disconnect,
             // profiles
             prof_cmd::list_profiles,

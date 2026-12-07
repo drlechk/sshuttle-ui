@@ -1,3 +1,4 @@
+import { hasOpenConnect } from "@/edition";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { platform } from "@tauri-apps/plugin-os";
@@ -95,7 +96,7 @@ export function ProfilesPage() {
 
   const [vpnNames, setVpnNames] = useState<Map<string, string> | null>(null);
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!hasOpenConnect || !isTauri()) return;
     let live = true;
     unwrap(commands.ocSettings())
       .then((endpoints) => {
@@ -531,7 +532,7 @@ export function ProfilesPage() {
                     : p.config.host}
                   {p.config.port ? `:${p.config.port}` : ""}
                 </p>
-                {p.config.vpnEndpointId && (
+                {hasOpenConnect && p.config.vpnEndpointId && (
                   <p className="break-words text-sm text-ink-400 light:text-ink-600">
                     OpenConnect VPN · {vpnNames === null ? "Loading…" : vpnNames.get(p.config.vpnEndpointId) ?? "Unavailable endpoint"}
                   </p>

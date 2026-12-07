@@ -1,3 +1,4 @@
+import { hasOpenConnect } from "@/edition";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -268,7 +269,7 @@ export function CommandPalette({ open, onClose, onPick }: CommandPaletteProps) {
                       label: "Dashboard",
                       icon: Activity,
                     },
-                    { to: "/openconnect", label: "OpenConnect", icon: Network },
+                    ...(hasOpenConnect ? [{ to: "/openconnect", label: "OpenConnect", icon: Network }] : []),
                     {
                       to: "/profiles",
                       label: "SSH Profiles",

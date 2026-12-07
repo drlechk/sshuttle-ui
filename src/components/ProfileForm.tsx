@@ -1,3 +1,4 @@
+import { hasOpenConnect } from "@/edition";
 import { ProfileVpnEndpoint } from "@/components/ProfileVpnEndpoint";
 import { isTauri, isWindowsDesktop, usesProfileSudo } from "@/services/tauri";
 import { homeDir, join } from "@tauri-apps/api/path";
@@ -245,11 +246,21 @@ export function ProfileForm({
         )}
       </section>
 
-      <ProfileVpnEndpoint
-        selected={cfg.vpnEndpointId}
-        onSelect={(id) => updateCfg({ vpnEndpointId: id })}
-        onEditingChange={setEditingEndpoint}
-      />
+      {hasOpenConnect && (
+        <ProfileVpnEndpoint
+          selected={cfg.vpnEndpointId}
+          onSelect={(id) => updateCfg({ vpnEndpointId: id })}
+          onEditingChange={setEditingEndpoint}
+        />
+      )}
+      {!hasOpenConnect && cfg.vpnEndpointId && (
+        <section className="card space-y-3">
+          <p className="text-sm">This profile requires OC Shuttle UI to connect its VPN before SSH.</p>
+          <button type="button" className="btn-secondary" onClick={() => updateCfg({ vpnEndpointId: null })}>
+            Remove VPN link
+          </button>
+        </section>
+      )}
 
       {mode === "create" && (
         <section className="card space-y-3">

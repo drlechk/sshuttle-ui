@@ -36,6 +36,7 @@ jobs:
     outputs:
       matrix: ${{ steps.release.outputs.matrix }}
       sha: ${{ steps.release.outputs.sha }}
+      legacy: ${{ steps.release.outputs.legacy }}
       tag: ${{ steps.release.outputs.tag }}
       release_id: ${{ steps.release.outputs.id }}
     steps:
@@ -57,13 +58,19 @@ jobs:
             gh release create "$TAG" --verify-tag --draft --title "sshuttle UI $version" --generate-notes
           fi
           release=$(gh release view "$TAG" --json tagName,databaseId,assets)
-          matrix=$(python3 scripts/release-packages.py "$TAG" <<< "$release")
+          legacy=""
+          if ! git cat-file -e "$sha:src/edition.ts" 2>/dev/null; then legacy=--legacy; fi
+          matrix=$(python3 scripts/release-packages.py "$TAG" $legacy <<< "$release")
+          echo "legacy=$legacy" >> "$GITHUB_OUTPUT"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "id=$(jq -r .databaseId <<< "$release")" >> "$GITHUB_OUTPUT"
 
   publish:
+    name: Package ${{ matrix.edition }} · ${{ matrix.platform }}
+    env:
+      VITE_SHUTTLE_EDITION: ${{ matrix.edition }}
     needs: prepare
     if: needs.prepare.outputs.matrix != '{"include":[]}'
     strategy:
@@ -83,7 +90,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          for vol in "/Volumes/sshuttle UI" "/Volumes/sshuttle-ui"; do
+          for vol in "/Volumes/sshuttle UI" "/Volumes/sshuttle-ui" "/Volumes/OC Shuttle UI"; do
             hdiutil detach "$vol" 2>/dev/null || true
           done
           rm -rf "$RUNNER_TEMP/tauri-dmg-"* 2>/dev/null || true
@@ -168,6 +175,8 @@ jobs:
           projectPath: .
           args: --config src-tauri/tauri.ci.conf.json ${{ matrix.args }}
           releaseId: ${{ needs.prepare.outputs.release_id }}
+          assetNamePattern: ${{ matrix.pattern }}
+          includeUpdaterJson: ${{ matrix.edition == 'standard' }}
 
 
   finalize:
@@ -183,10 +192,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.prepare.outputs.tag }}
+          LEGACY: ${{ needs.prepare.outputs.legacy }}
         run: |
           set -euo pipefail
-          release=$(gh release view "$TAG" --json tagName,assets,isDraft)
-          python3 scripts/release-packages.py "$TAG" --verify <<< "$release"
+          release=$(gh release view "$TAG" --json tagName,assets,isDraft,body)
+          python3 scripts/release-packages.py "$TAG" $LEGACY --verify <<< "$release"
+          if [[ -z "$LEGACY" ]]; then
+            notes="$RUNNER_TEMP/release-notes.md"
+            python3 scripts/release-packages.py "$TAG" --notes <<< "$release" > "$notes"
+            if ! jq -j '.body // ""' <<< "$release" | cmp -s - "$notes"; then
+              gh release edit "$TAG" --notes-file "$notes"
+            fi
+          fi
           if [[ $(jq -r .isDraft <<< "$release") == true ]]; then
             if [[ "$TAG" == *-* ]]; then
               gh release edit "$TAG" --draft=false --prerelease --latest=false

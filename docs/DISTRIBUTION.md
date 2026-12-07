@@ -1,6 +1,6 @@
 # Distribution
 
-Download the current installers from [Releases](https://github.com/drlechk/sshuttle-ui/releases/latest).
+Choose **Standard · SSH** or **OpenConnect · VPN + SSH** in the download table on the [release page](https://github.com/drlechk/sshuttle-ui/releases/latest). In the flat GitHub Assets list, standard installers start with `sshuttle.UI` and VPN-enabled installers start with `OpenConnect-Shuttle-UI_`. Each edition has the following packages.
 
 | System | Architectures | Downloads |
 | --- | --- | --- |
@@ -10,14 +10,22 @@ Download the current installers from [Releases](https://github.com/drlechk/sshut
 
 ## GitHub Actions
 
-- **CI** runs frontend and Rust checks, builds the Windows installer and exercises the installed app. It verifies the driver signature and attempts a live WinDivert check. Hosted Windows runners can disable the driver service. The test reports that specific restriction and continues with the remaining checks. On an elevated Windows x64 machine, run the installed embedded Python with `-IB scripts/check-windows-engine.py` for the live check.
+- **CI** runs frontend and Rust checks, builds both Windows installers and exercises each installed app. It checks the edition-specific runtime, verifies the driver signature and attempts a live WinDivert check. Hosted Windows runners can disable the driver service. The test reports that specific restriction and continues with the remaining checks.
 - **Semantic release** runs after successful push CI on the current tip of `main`. Conventional Commits determine whether to create a new version. It updates the manifests and changelog, creates the Git tag and saves release notes as a draft. It calls the packaging workflow directly using the repository token.
-- **Release** builds from the commit referenced by the version tag. It checks which versioned installers already exist, builds missing platforms, then verifies all eight uploads before publishing the draft. Re-running a completed release rechecks its files. The newest stable version is available at `releases/latest`.
+- **Release** builds both editions from the commit referenced by the version tag. It rebuilds missing installers, checks that all 16 files have uploaded with nonzero size and adds direct download links to the release notes before publishing the draft. Reruns preserve the changelog and produce a single download table. Recovery for tags predating the two-edition build checks the original eight installers. The newest stable version is available at `releases/latest`.
 - **Dependabot** checks GitHub Actions dependencies weekly.
 
 ## Run or recover a release
 
 In **Actions → Release → Run workflow**, select the default branch and enter an existing tag such as `v1.1.0`. The app version in the tagged sources must match the tag. A user-pushed version tag also starts packaging. GitHub Actions needs write access to repository contents for releases and permission to push the version commit to `main`.
+
+To reproduce a package on its native platform, set `VITE_SHUTTLE_EDITION` to `standard` or `openconnect` for both commands. For example, on macOS:
+
+```bash
+export VITE_SHUTTLE_EDITION=standard
+node scripts/prepare-tauri-ci-config.mjs
+npm run app:build -- --config src-tauri/tauri.ci.conf.json --target universal-apple-darwin --bundles dmg
+```
 
 ## macOS DMG reliability
 
