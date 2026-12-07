@@ -1,3 +1,17 @@
+## [1.4.0](https://github.com/drlechk/sshuttle-ui/compare/v1.3.0...v1.4.0) (2026-12-07)
+
+### OpenConnect edition
+
+* Connect to Cisco AnyConnect gateways directly from OC Shuttle UI. Link an endpoint to an SSH profile to connect the VPN before starting SSH.
+* Enter a password and optional second factor from the dashboard or a standalone tray login window.
+* See the VPN connection state and runtime version in the tray, and review VPN diagnostics and running OpenConnect processes in Logs.
+* The macOS and Windows editions include OpenConnect 9.21. The macOS client verifies gateway certificates using the system trust service.
+
+### SSH profiles and downloads
+
+* Preserve editable routes and handle SSH transport exclusions when using a VPN.
+* Choose Standard or OpenConnect installers for macOS, Windows x64, Linux x64 and Linux ARM64 in the release downloads.
+
 ## [1.3.0](https://github.com/drlechk/sshuttle-ui/compare/v1.2.1...v1.3.0) (2026-12-06)
 
 ### Features
