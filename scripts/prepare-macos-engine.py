@@ -56,15 +56,9 @@ def build_runtime(arch, sshuttle, sshpass, work):
     extensions.mkdir()
     (extensions / "runtime.marker").touch()
     shutil.copytree(work / "sshuttle-2.0.0/sshuttle", runtime / lib / "site-packages/sshuttle")
-    # Darwin's "pass out quick" stops at the first matching rule. In 2.0.0
-    # the PF backend still emits the broadest subnet first, shadowing host
-    # and port exclusions. Use sshuttle's own most-specific-first ordering.
-    pf = runtime / lib / "site-packages/sshuttle/methods/pf.py"
-    source = pf.read_text()
-    ordering = "sorted(subnets, key=subnet_weight)"
-    if source.count(ordering) != 1:
-        raise ValueError("Unexpected sshuttle PF rule ordering")
-    pf.write_text(source.replace(ordering, "sorted(subnets, key=subnet_weight, reverse=True)"))
+    # Apply the macOS PF fixes to the pinned runtime before bundling.
+    subprocess.run(["/usr/bin/patch", "-p1", "-i", str(TAURI.parent / "scripts/macos-pf.patch")],
+                   cwd=runtime / lib / "site-packages/sshuttle", check=True)
     # The GUI authorizes the firewall subprocess in the same process that
     # will run sudo. Terminal launches keep upstream's normal sudo/tty flow.
     client = runtime / lib / "site-packages/sshuttle/client.py"

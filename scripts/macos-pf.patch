@@ -1,0 +1,41 @@
+--- a/methods/pf.py
++++ b/methods/pf.py
+@@ -213,9 +213,10 @@
+         lo_addr = self._lo_addr(family)
+
+         tables = []
++        tag = b'sshuttle-proxy-%d' % port
+         translating_rules = [
+-            b'rdr pass on lo0 %s proto tcp from ! %s to %s '
+-            b'-> %s port %r' % (inet_version, lo_addr, subnet, lo_addr, port)
++            b'rdr on lo0 %s proto tcp from ! %s to %s tag %s '
++            b'-> %s port %r' % (inet_version, lo_addr, subnet, tag, lo_addr, port)
+             for exclude, subnet in includes if not exclude
+         ]
+         # `quick` is required so our rule short-circuits PF evaluation.
+@@ -229,6 +230,16 @@
+             b'pass out quick %s proto tcp to %s' % (inet_version, subnet)
+             for exclude, subnet in includes
+         ]
++
++        # The local proxy must return redirected TCP traffic to the local
++        # socket even when its source address belongs to a point-to-point VPN.
++        # Nonlocal clients keep the normal return route.
++        if translating_rules:
++            target = b'to %s port %d tagged %s keep state' % (lo_addr, port, tag)
++            filtering_rules.extend([
++                b'pass in quick on lo0 reply-to lo0 %s proto tcp from self ' % inet_version + target,
++                b'pass in quick on lo0 %s proto tcp ' % inet_version + target,
++            ])
+
+         if nslist:
+             tables.append(
+@@ -466,7 +477,7 @@
+             # exclusion first; the table will ignore the second, opposite
+             # definition
+             for _, swidth, sexclude, snet, fport, lport \
+-                    in sorted(subnets, key=subnet_weight):
++                    in sorted(subnets, key=subnet_weight, reverse=True):
+                 includes.append((sexclude, b"%s/%d%s" % (
+                     snet.encode("ASCII"),
+                     swidth,
