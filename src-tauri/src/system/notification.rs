@@ -11,7 +11,7 @@ pub async fn send_desktop_notification(
     body: Option<String>,
 ) -> AppResult<()> {
     #[cfg(target_os = "macos")]
-    if macos::is_app_bundle(&app.config().identifier) {
+    if macos::is_app_bundle() {
         return macos::send(&title, body.as_deref().unwrap_or("")).await;
     }
 
@@ -38,10 +38,8 @@ mod macos {
     use crate::error::AppResult;
 
     // A bare cargo/tauri dev executable has no notification-center identity.
-    pub(super) fn is_app_bundle(identifier: &str) -> bool {
-        NSBundle::mainBundle()
-            .bundleIdentifier()
-            .is_some_and(|id| id.to_string() == identifier)
+    pub(super) fn is_app_bundle() -> bool {
+        NSBundle::mainBundle().bundleIdentifier().is_some()
             && NSBundle::mainBundle()
                 .bundleURL()
                 .pathExtension()

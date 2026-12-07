@@ -46,6 +46,9 @@ if (edition === "standard") {
   config.bundle.linux = { deb: { depends: ["sshuttle"] }, rpm: { depends: null } };
   const targetOS = process.env.TAURI_ENV_PLATFORM ?? process.platform;
   if (targetOS === "darwin" || targetOS === "macos") {
+    // Keep the original macOS privacy identity for Standard. The shared Tauri
+    // identifier still coordinates a single tunnel manager across both editions.
+    config.bundle.macOS = { infoPlist: null };
     config.bundle.resources = {
       "engine/": null, "engine-standard/": "engine/",
       "icons/Assets.car": null, "icons/standard/Assets.car": "Assets.car",

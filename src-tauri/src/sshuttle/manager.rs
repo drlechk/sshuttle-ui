@@ -392,8 +392,8 @@ impl SshuttleManager {
         let cancel = CancellationToken::new();
         self.set_phase(ConnectionPhase::Connecting, None);
 
-        let (key_error, key_errors) = watch::channel(None);
-        let stdout_error = key_error.clone();
+        let (failure_reason, failure_reasons) = watch::channel(None);
+        let stdout_error = failure_reason.clone();
         let mgr_out = self.clone();
         let cancel_out = cancel.clone();
         let h1 = tokio::spawn(async move {
@@ -408,7 +408,7 @@ impl SshuttleManager {
         let h2 = tokio::spawn(async move {
             let reader = BufReader::new(stderr);
             mgr_err
-                .read_lines(reader, true, cancel_err, key_error)
+                .read_lines(reader, true, cancel_err, failure_reason)
                 .await;
         });
 
@@ -455,7 +455,7 @@ impl SshuttleManager {
 
         let mgr_watch = self.clone();
         tokio::spawn(async move {
-            mgr_watch.wait_for_exit(cancel_watch, key_errors).await;
+            mgr_watch.wait_for_exit(cancel_watch, failure_reasons).await;
         });
         Ok(self.state())
     }
@@ -606,7 +606,7 @@ impl SshuttleManager {
         reader: BufReader<R>,
         is_stderr: bool,
         cancel: CancellationToken,
-        key_error: watch::Sender<Option<String>>,
+        failure_reason: watch::Sender<Option<String>>,
     ) where
         R: tokio::io::AsyncRead + Unpin,
     {
@@ -617,8 +617,8 @@ impl SshuttleManager {
                 line = lines.next_line() => {
                     match line {
                         Ok(Some(text)) => {
-                            let level = if let Some(hint) = key_permission_hint(&text) {
-                                key_error.send_replace(Some(hint));
+                            let level = if let Some(hint) = ssh_failure_reason(&text) {
+                                failure_reason.send_replace(Some(hint));
                                 LogLevel::Error
                             } else {
                                 classify(&text, is_stderr)
@@ -646,7 +646,7 @@ impl SshuttleManager {
     async fn wait_for_exit(
         &self,
         cancel: CancellationToken,
-        mut key_errors: watch::Receiver<Option<String>>,
+        mut failure_reasons: watch::Receiver<Option<String>>,
     ) {
         let mut interval = tokio::time::interval(Duration::from_millis(250));
         loop {
@@ -665,10 +665,10 @@ impl SshuttleManager {
                     } else {
                         // The process may exit before its last stderr lines have been read.
                         let _ = tokio::time::timeout(Duration::from_millis(300), async {
-                            while key_errors.changed().await.is_ok() {}
+                            while failure_reasons.changed().await.is_ok() {}
                         })
                         .await;
-                        key_errors
+                        failure_reasons
                             .borrow()
                             .clone()
                             .unwrap_or_else(|| format!("sshuttle exited with status {status}"))
@@ -866,6 +866,13 @@ fn key_permission_hint(line: &str) -> Option<String> {
     rejected.then(|| format!("SSH could not use a private key because of its file permissions. Open the profile to review the key and its permissions.\n{line}"))
 }
 
+fn ssh_failure_reason(line: &str) -> Option<String> {
+    if line.starts_with("ssh: connect to host ") || line.starts_with("ssh.exe: connect to host ") {
+        return Some(line.to_owned());
+    }
+    key_permission_hint(line)
+}
+
 fn classify(line: &str, is_stderr: bool) -> LogLevel {
     let lower = line.to_ascii_lowercase();
     if lower.contains("error") || lower.contains("fatal") {
@@ -883,6 +890,18 @@ fn classify(line: &str, is_stderr: bool) -> LogLevel {
 #[cfg(test)]
 mod tests {
     use super::key_permission_hint;
+
+    #[test]
+    fn keeps_ssh_connection_failure_when_sshuttle_reports_broken_pipe() {
+        let cause = "ssh: connect to host 192.0.2.1 port 22: No route to host";
+        assert_eq!(super::ssh_failure_reason(cause).as_deref(), Some(cause));
+        let cause = "ssh.exe: connect to host 192.0.2.1 port 22: Connection refused";
+        assert_eq!(super::ssh_failure_reason(cause).as_deref(), Some(cause));
+        assert!(super::ssh_failure_reason(
+            "c : fatal: SSH connection lost: broken pipe (server may have terminated unexpectedly)"
+        )
+        .is_none());
+    }
 
     #[cfg(windows)]
     #[test]

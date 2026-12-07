@@ -1,3 +1,9 @@
+## [1.4.1](https://github.com/drlechk/sshuttle-ui/compare/v1.4.0...v1.4.1) (2026-12-07)
+
+* SSH connection failures now show the original OpenSSH message in error logs and connection history.
+* On macOS and Windows, checking whether a password is saved no longer decodes the stored password. macOS status checks avoid Keychain authorization prompts.
+* The macOS OpenConnect edition has its own application identity for local network permissions. Both macOS editions are signed as app bundles.
+
 ## [1.4.0](https://github.com/drlechk/sshuttle-ui/compare/v1.3.0...v1.4.0) (2026-12-07)
 
 ### OpenConnect edition

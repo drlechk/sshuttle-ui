@@ -3,6 +3,10 @@
     "beforeBundleCommand": "python3 scripts/prepare-macos-engine.py"
   },
   "bundle": {
+    "macOS": {
+      "infoPlist": "Info.openconnect.plist",
+      "signingIdentity": "-"
+    },
     "resources": { "engine/": "engine/", "icons/Assets.car": "Assets.car" }
   }
 }

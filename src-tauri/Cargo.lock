@@ -3849,7 +3849,7 @@ dependencies = [
 
 [[package]]
 name = "sshuttle-ui"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3871,6 +3871,7 @@ dependencies = [
  "plist",
  "regex",
  "rusqlite",
+ "security-framework 3.7.0",
  "serde",
  "serde_json",
  "shell-escape",

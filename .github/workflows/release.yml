@@ -178,6 +178,17 @@ jobs:
           assetNamePattern: ${{ matrix.pattern }}
           includeUpdaterJson: ${{ matrix.edition == 'standard' }}
 
+      - name: Verify macOS application identity
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app=(src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
+          expected=io.sshuttle.ui
+          if [[ "$VITE_SHUTTLE_EDITION" == openconnect ]]; then expected+=.openconnect; fi
+          test "${#app[@]}" -eq 1
+          test "$(plutil -extract CFBundleIdentifier raw "${app[0]}/Contents/Info.plist")" = "$expected"
+          codesign --verify --deep --strict --all-architectures "${app[0]}"
 
   finalize:
     needs: [prepare, publish]

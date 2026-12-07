@@ -51,13 +51,12 @@ pub async fn preflight_profile(
     let mut skipped_ssh_probe = false;
     let mut skipped_reason: Option<String> = None;
 
-    if matches!(profile.config.auth, SshAuth::Password) {
-        let pwd = state.secrets.get(&profile_password_key(&profile.id))?;
-        if pwd.is_none() {
-            skipped_ssh_probe = true;
-            skipped_reason =
-                Some("Password auth without a saved keychain password — SSH probe skipped.".into());
-        }
+    if matches!(profile.config.auth, SshAuth::Password)
+        && !state.secrets.contains(&profile_password_key(&profile.id))?
+    {
+        skipped_ssh_probe = true;
+        skipped_reason =
+            Some("Password auth without a saved keychain password — SSH probe skipped.".into());
     }
 
     let mut ssh_batch_probe_ok = false;
