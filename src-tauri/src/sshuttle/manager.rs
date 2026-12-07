@@ -66,6 +66,7 @@ impl Default for ConnectionState {
 pub struct SshuttleManager {
     state: Arc<RwLock<ConnectionState>>,
     inner: Arc<Mutex<Option<RunningProcess>>>,
+    launch_guard: Arc<Mutex<()>>,
     log_buffer: Arc<RwLock<VecDeque<LogLine>>>,
     app: AppHandle,
 }
@@ -107,6 +108,7 @@ impl SshuttleManager {
         Self {
             state: Arc::new(RwLock::new(ConnectionState::default())),
             inner: Arc::new(Mutex::new(None)),
+            launch_guard: Arc::default(),
             log_buffer: Arc::new(RwLock::new(VecDeque::with_capacity(MAX_LOG_BUFFER))),
             app,
         }
@@ -148,6 +150,10 @@ impl SshuttleManager {
         saved_password: Option<String>,
         history_id: Option<i64>,
     ) -> AppResult<ConnectionState> {
+        let _launch = self
+            .launch_guard
+            .try_lock()
+            .map_err(|_| AppError::AlreadyRunning)?;
         if self.is_running() {
             return Err(AppError::AlreadyRunning);
         }
@@ -177,6 +183,20 @@ impl SshuttleManager {
                  (it's stored in the OS keychain) before connecting."
                     .into(),
             ));
+        }
+
+        let mut config = std::borrow::Cow::Borrowed(config);
+        if let Some(id) = &config.vpn_endpoint_id {
+            let ssh_sudo = launch.sudo && cfg!(target_os = "linux");
+            if let Some(peer) =
+                crate::commands::openconnect::ensure_connected(&self.app, id, ssh_sudo).await?
+            {
+                // Keep the outer VPN transport reachable when sshuttle captures its subnet.
+                let exclusion = peer.to_string();
+                if !config.exclude_subnets.contains(&exclusion) {
+                    config.to_mut().exclude_subnets.push(exclusion);
+                }
+            }
         }
 
         let ctx = SpawnContext {

@@ -27,7 +27,7 @@ export function ProfileConnectProvider({ children }: { children: ReactNode }) {
     connecting.current = true;
     try {
       const { config } = await profilesService.get(id);
-      if (config.sudo && usesProfileSudo()) {
+      if (config.sudo && usesProfileSudo() && !config.vpnEndpointId) {
         const status = await sudoService.status();
         if (status.supported && !status.cached) {
           const authenticated = status.hasSavedPassword &&

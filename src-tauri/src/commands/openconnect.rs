@@ -1,20 +1,23 @@
+pub(super) mod backup;
+
 use std::{path::Path, process::Stdio, sync::Arc, time::Duration};
 
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, Command},
-    sync::Mutex,
+    sync::{oneshot, watch, Mutex},
     task::JoinHandle,
 };
+use uuid::Uuid;
 
 use crate::{
     error::{AppError, AppResult},
     sshuttle::event::ConnectionPhase,
     state::AppState,
-    storage::settings::SettingsRepo,
+    storage::{profiles::ProfileRepo, settings::SettingsRepo, Database},
 };
 
 const SETTINGS: &str = "openconnect";
@@ -64,37 +67,121 @@ impl OcGateway {
     }
 }
 
-#[derive(Default, Serialize, Deserialize, specta::Type)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct OcSettings {
+    id: String,
+    name: String,
     gateway: OcGateway,
+    // Older single-gateway settings offered a second factor without requiring it.
+    require_second: Option<bool>,
     remember_password: bool,
     remember_second: bool,
 }
 
-// Check the identity inside the keychain entry as settings can be imported.
-#[derive(Serialize, Deserialize)]
+impl OcSettings {
+    fn prompt(&self, password: bool, second: bool, admin: bool) -> OcPrompt {
+        OcPrompt {
+            second_required: self.require_second == Some(true),
+            request_id: Uuid::new_v4().to_string(),
+            name: self.name.clone(),
+            gateway: self.gateway.clone(),
+            password,
+            second,
+            admin,
+        }
+    }
+
+    fn secret_key(&self) -> String {
+        if self.id == "legacy" {
+            SECRET.into()
+        } else {
+            format!("openconnect-login-{}", self.id)
+        }
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct SavedLogin {
     gateway: OcGateway,
     password: String,
     second: String,
 }
 
-fn load(state: &AppState) -> AppResult<OcSettings> {
-    Ok(SettingsRepo::new(&state.db)
-        .get_raw(SETTINGS)?
-        .map(|s| serde_json::from_str(&s))
-        .transpose()?
-        .unwrap_or_default())
+pub(super) fn load(db: &Database) -> AppResult<Vec<OcSettings>> {
+    decode_settings(SettingsRepo::new(db).get_raw(SETTINGS)?.as_deref())
+}
+
+fn decode_settings(raw: Option<&str>) -> AppResult<Vec<OcSettings>> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Stored {
+        Endpoints(Vec<OcSettings>),
+        Legacy {
+            gateway: OcGateway,
+            remember_password: bool,
+            remember_second: bool,
+        },
+    }
+    let Some(raw) = raw else {
+        return Ok(vec![]);
+    };
+    Ok(match serde_json::from_str(raw)? {
+        Stored::Endpoints(all) => all,
+        Stored::Legacy {
+            gateway,
+            remember_password,
+            remember_second,
+        } => vec![OcSettings {
+            id: "legacy".into(),
+            name: gateway.endpoint.clone(),
+            gateway,
+            remember_password,
+            remember_second,
+            require_second: remember_second.then_some(true),
+        }],
+    })
+}
+
+fn lookup<'a>(all: &'a [OcSettings], id: &str) -> AppResult<&'a OcSettings> {
+    all.iter().find(|e| e.id == id).ok_or_else(|| {
+        AppError::Invalid(
+            "VPN endpoint unavailable. Select an endpoint in the profile editor.".into(),
+        )
+    })
+}
+
+fn credentials(state: &AppState, endpoint: &OcSettings) -> AppResult<SavedLogin> {
+    if endpoint.remember_password || endpoint.remember_second {
+        if let Some(raw) = state.secrets.get(&endpoint.secret_key())? {
+            let mut login: SavedLogin = serde_json::from_str(&raw)?;
+            if login.gateway == endpoint.gateway {
+                if !endpoint.remember_password {
+                    login.password.clear();
+                }
+                if !endpoint.remember_second {
+                    login.second.clear();
+                }
+                return Ok(login);
+            }
+        }
+    }
+    Ok(SavedLogin {
+        gateway: endpoint.gateway.clone(),
+        ..Default::default()
+    })
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn oc_settings(state: State<'_, Arc<AppState>>) -> AppResult<OcSettings> {
-    load(&state)
+pub fn oc_settings(state: State<'_, Arc<AppState>>) -> AppResult<Vec<OcSettings>> {
+    load(&state.db)
 }
 
 #[derive(Clone, Serialize, specta::Type)]
 pub struct OcStatus {
+    #[serde(skip)]
+    transport_peer: Option<std::net::SocketAddr>,
+    endpoint_id: Option<String>,
     phase: ConnectionPhase,
     message: Option<String>,
 }
@@ -102,6 +189,8 @@ pub struct OcStatus {
 impl Default for OcStatus {
     fn default() -> Self {
         Self {
+            transport_peer: None,
+            endpoint_id: None,
             phase: ConnectionPhase::Idle,
             message: None,
         }
@@ -114,22 +203,53 @@ struct Session {
     worker: Option<JoinHandle<()>>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Serialize, specta::Type)]
+pub struct OcPrompt {
+    second_required: bool,
+    request_id: String,
+    name: String,
+    gateway: OcGateway,
+    password: bool,
+    second: bool,
+    admin: bool,
+}
+
+type Reply = Option<(String, String)>;
+struct Pending {
+    prompt: OcPrompt,
+    reply: oneshot::Sender<Reply>,
+}
+
 pub struct OpenConnect {
     session: Mutex<Session>,
-    status: Arc<RwLock<OcStatus>>,
+    operation: Mutex<()>,
+    pending: RwLock<Option<Pending>>,
+    status: watch::Sender<OcStatus>,
+}
+
+impl Default for OpenConnect {
+    fn default() -> Self {
+        Self {
+            session: Mutex::default(),
+            operation: Mutex::default(),
+            pending: RwLock::default(),
+            status: watch::channel(OcStatus::default()).0,
+        }
+    }
 }
 
 impl OpenConnect {
     pub async fn stop(&self, app: &AppHandle) -> AppResult<()> {
+        self.pending.write().take();
         let mut session = self.session.lock().await;
         if let Some(worker) = &session.worker {
             if !worker.is_finished() {
-                let mut status = self.status.write();
-                if status.phase.is_active() {
-                    status.phase = ConnectionPhase::Stopping;
-                    let _ = app.emit("openconnect-changed", ());
-                }
+                self.status.send_modify(|s| {
+                    if s.phase.is_active() {
+                        s.phase = ConnectionPhase::Stopping;
+                    }
+                });
+                let _ = app.emit("openconnect-changed", ());
             }
         }
         session.control.take();
@@ -147,7 +267,7 @@ impl OpenConnect {
 #[tauri::command]
 #[specta::specta]
 pub fn oc_status(runtime: State<'_, OpenConnect>) -> OcStatus {
-    runtime.status.read().clone()
+    runtime.status.borrow().clone()
 }
 
 #[tauri::command]
@@ -212,19 +332,25 @@ async fn launch(
     Ok((child, input))
 }
 
-async fn monitor(app: AppHandle, mut child: Child, status: Arc<RwLock<OcStatus>>) {
+async fn monitor(app: AppHandle, mut child: Child, status: watch::Sender<OcStatus>) {
     let mut lines = BufReader::new(child.stderr.take().expect("piped stderr")).split(b'\n');
     let mut failure =
         "Connection failed. Check the VPN endpoint, credentials and authentication group.";
     // Gateway messages may contain credentials. Only expose fixed messages.
     while let Ok(Some(bytes)) = lines.next_segment().await {
         let line = String::from_utf8_lossy(&bytes);
-        if line.starts_with("Configured as ") {
-            let mut s = status.write();
-            if s.phase == ConnectionPhase::Connecting {
-                s.phase = ConnectionPhase::Connected;
-                let _ = app.emit("openconnect-changed", ());
-            }
+        if let Some(peer) = line
+            .strip_prefix("Connected to ")
+            .and_then(|s| s.trim().parse::<std::net::SocketAddr>().ok())
+        {
+            status.send_modify(|s| s.transport_peer = Some(peer));
+        } else if line.starts_with("Configured as ") && line.contains(", with SSL") {
+            status.send_modify(|s| {
+                if s.phase == ConnectionPhase::Connecting {
+                    s.phase = ConnectionPhase::Connected;
+                }
+            });
+            let _ = app.emit("openconnect-changed", ());
         } else if line.contains("certificate verification failed")
             || line.contains("Certificate verify failed")
         {
@@ -238,106 +364,319 @@ async fn monitor(app: AppHandle, mut child: Child, status: Arc<RwLock<OcStatus>>
         }
     }
     let result = child.wait().await;
-    let mut s = status.write();
-    if s.phase == ConnectionPhase::Stopping || result.is_ok_and(|r| r.success()) {
-        s.phase = ConnectionPhase::Disconnected;
-    } else {
-        s.phase = ConnectionPhase::Failed;
-        s.message = Some(failure.into());
-    }
+    status.send_modify(|s| {
+        if s.phase == ConnectionPhase::Stopping || result.is_ok_and(|r| r.success()) {
+            s.phase = ConnectionPhase::Disconnected;
+        } else {
+            s.phase = ConnectionPhase::Failed;
+            s.message = Some(failure.into());
+        }
+    });
     let _ = app.emit("openconnect-changed", ());
 }
 
-#[tauri::command]
-#[specta::specta]
-pub async fn oc_apply(
-    app: AppHandle,
-    settings: OcSettings,
-    mut password: String,
-    mut second: String,
-    connect: bool,
-    state: State<'_, Arc<AppState>>,
-    runtime: State<'_, OpenConnect>,
-) -> AppResult<OcSettings> {
-    if !cfg!(any(target_os = "linux", target_os = "macos")) {
-        return Err(AppError::Invalid(
-            "OpenConnect is supported on macOS and Linux.".into(),
-        ));
-    }
-    let mut session = runtime.session.lock().await;
-    if session.worker.as_ref().is_some_and(|w| !w.is_finished()) {
-        return Err(AppError::Invalid(
-            "Disconnect OpenConnect before changing the gateway.".into(),
-        ));
-    }
-    let settings = OcSettings {
-        gateway: settings.gateway.validate()?,
-        ..settings
-    };
-    let previous = load(&state)?;
-    let had_saved = previous.remember_password || previous.remember_second;
-    if had_saved
-        && previous.gateway == settings.gateway
-        && ((settings.remember_password && password.is_empty())
-            || (settings.remember_second && second.is_empty()))
-    {
-        if let Some(raw) = state.secrets.get(SECRET)? {
-            let saved: SavedLogin = serde_json::from_str(&raw)?;
-            if saved.gateway == settings.gateway {
-                if settings.remember_password && password.is_empty() {
-                    password = saved.password;
-                }
-                if settings.remember_second && second.is_empty() {
-                    second = saved.second;
-                }
-            }
-        }
-    }
-    for value in [&password, &second] {
+fn validate_passwords(password: &str, second: &str) -> AppResult<()> {
+    for value in [password, second] {
         if value.contains(['\n', '\r', '\0']) || value.len() > 1023 {
             return Err(AppError::Invalid(
                 "Passwords must fit on one line (maximum 1023 bytes).".into(),
             ));
         }
     }
-    if (connect || settings.remember_password) && password.is_empty() {
-        return Err(AppError::Invalid("Enter the VPN password.".into()));
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn oc_save(
+    mut settings: OcSettings,
+    password: String,
+    second: String,
+    state: State<'_, Arc<AppState>>,
+    runtime: State<'_, OpenConnect>,
+) -> AppResult<OcSettings> {
+    let _guard = runtime
+        .operation
+        .try_lock()
+        .map_err(|_| AppError::Invalid("A VPN connection is in progress.".into()))?;
+    settings.gateway = settings.gateway.validate()?;
+    settings.name = settings.name.trim().to_owned();
+    if settings.name.is_empty() {
+        return Err(AppError::Invalid("Enter an endpoint name.".into()));
     }
-    if settings.remember_second && second.is_empty() {
+    if settings.require_second == Some(false) {
+        settings.remember_second = false;
+    }
+    validate_passwords(&password, &second)?;
+    let mut all = load(&state.db)?;
+    let mut login = SavedLogin {
+        gateway: settings.gateway.clone(),
+        ..Default::default()
+    };
+    let mut had_secret = false;
+    if settings.id.is_empty() {
+        settings.id = Uuid::new_v4().to_string();
+    } else {
+        runtime.require_editable(&settings.id)?;
+        let old = lookup(&all, &settings.id)?;
+        had_secret = old.remember_password || old.remember_second;
+        if old.gateway == settings.gateway
+            && (settings.remember_password || settings.remember_second)
+        {
+            login = credentials(&state, old)?;
+        }
+    }
+    if !password.is_empty() {
+        login.password = password;
+    }
+    if !second.is_empty() {
+        login.second = second;
+    }
+    if !settings.remember_password {
+        login.password.clear();
+    }
+    if !settings.remember_second {
+        login.second.clear();
+    }
+    if (settings.remember_password && login.password.is_empty())
+        || (settings.remember_second && login.second.is_empty())
+    {
         return Err(AppError::Invalid(
-            "Enter the second password to remember.".into(),
+            "Enter each password you want to remember.".into(),
         ));
     }
     if settings.remember_password || settings.remember_second {
-        let login = SavedLogin {
-            gateway: settings.gateway.clone(),
-            password: if settings.remember_password {
-                password.clone()
-            } else {
-                String::new()
-            },
-            second: if settings.remember_second {
-                second.clone()
-            } else {
-                String::new()
-            },
-        };
-        state.secrets.set(SECRET, &serde_json::to_string(&login)?)?;
-    } else if had_saved {
-        state.secrets.delete(SECRET)?;
+        state
+            .secrets
+            .set(&settings.secret_key(), &serde_json::to_string(&login)?)?;
+    } else if had_secret {
+        state.secrets.delete(&settings.secret_key())?;
     }
-    SettingsRepo::new(&state.db).set_raw(SETTINGS, &serde_json::to_string(&settings)?)?;
-    if connect {
-        let (child, input) = launch(&settings.gateway, &password, &second).await?;
-        *runtime.status.write() = OcStatus {
+    if let Some(entry) = all.iter_mut().find(|e| e.id == settings.id) {
+        *entry = settings.clone();
+    } else {
+        all.push(settings.clone());
+    }
+    SettingsRepo::new(&state.db).set_raw(SETTINGS, &serde_json::to_string(&all)?)?;
+    Ok(settings)
+}
+
+impl OpenConnect {
+    fn require_editable(&self, id: &str) -> AppResult<()> {
+        let s = self.status.borrow();
+        if s.endpoint_id.as_deref() == Some(id)
+            && (s.phase.is_active() || s.phase == ConnectionPhase::Stopping)
+        {
+            return Err(AppError::Invalid(
+                "Disconnect this VPN endpoint first.".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn oc_delete(
+    id: String,
+    state: State<'_, Arc<AppState>>,
+    runtime: State<'_, OpenConnect>,
+) -> AppResult<()> {
+    let _guard = runtime
+        .operation
+        .try_lock()
+        .map_err(|_| AppError::Invalid("A VPN connection is in progress.".into()))?;
+    runtime.require_editable(&id)?;
+    let mut all = load(&state.db)?;
+    let endpoint = lookup(&all, &id)?;
+    if let Some(profile) = ProfileRepo::new(&state.db)
+        .list()?
+        .iter()
+        .find(|p| p.config.vpn_endpoint_id.as_ref() == Some(&id))
+    {
+        return Err(AppError::Invalid(format!(
+            "Unlink this endpoint from profile “{}” first.",
+            profile.name
+        )));
+    }
+    if endpoint.remember_password || endpoint.remember_second {
+        state.secrets.delete(&endpoint.secret_key())?;
+    }
+    all.retain(|e| e.id != id);
+    SettingsRepo::new(&state.db).set_raw(SETTINGS, &serde_json::to_string(&all)?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn oc_pending(runtime: State<'_, OpenConnect>) -> Option<OcPrompt> {
+    runtime.pending.read().as_ref().map(|p| p.prompt.clone())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn oc_reply(
+    id: String,
+    cancelled: bool,
+    password: String,
+    second: String,
+    runtime: State<'_, OpenConnect>,
+) -> AppResult<()> {
+    let mut pending = runtime.pending.write();
+    if pending.as_ref().is_some_and(|p| p.prompt.request_id == id) {
+        let p = pending.take().unwrap();
+        let _ = p.reply.send((!cancelled).then_some((password, second)));
+    }
+    Ok(())
+}
+
+async fn ask(
+    app: &AppHandle,
+    runtime: &OpenConnect,
+    prompt: OcPrompt,
+) -> AppResult<(String, String)> {
+    let (send, receive) = oneshot::channel();
+    crate::system::window_guard::show(app)?;
+    *runtime.pending.write() = Some(Pending {
+        prompt,
+        reply: send,
+    });
+    // The modal also reads the pending request on mount, including tray clicks during startup.
+    let _ = app.emit("openconnect-prompt", ());
+    let result = tokio::time::timeout(Duration::from_secs(300), receive).await;
+    runtime.pending.write().take();
+    let _ = app.emit("openconnect-prompt", ());
+    match result {
+        Ok(Ok(Some(values))) => Ok(values),
+        Err(_) => Err(AppError::Invalid("VPN login timed out.".into())),
+        _ => Err(AppError::Invalid("VPN login cancelled.".into())),
+    }
+}
+
+async fn wait_ready(
+    mut rx: watch::Receiver<OcStatus>,
+    id: &str,
+) -> AppResult<Option<std::net::SocketAddr>> {
+    let final_state = rx
+        .wait_for(|s| {
+            s.endpoint_id.as_deref() != Some(id) || s.phase != ConnectionPhase::Connecting
+        })
+        .await
+        .map_err(|_| AppError::Other("VPN session ended.".into()))?;
+    if final_state.endpoint_id.as_deref() == Some(id)
+        && final_state.phase == ConnectionPhase::Connected
+    {
+        Ok(final_state.transport_peer)
+    } else {
+        Err(AppError::Other(final_state.message.clone().unwrap_or_else(
+            || "VPN connection was interrupted.".into(),
+        )))
+    }
+}
+
+pub async fn ensure_connected(
+    app: &AppHandle,
+    id: &str,
+    ssh_sudo: bool,
+) -> AppResult<Option<std::net::SocketAddr>> {
+    if !cfg!(any(target_os = "linux", target_os = "macos")) {
+        return Err(AppError::Invalid(
+            "OpenConnect is supported on macOS and Linux.".into(),
+        ));
+    }
+    let runtime = app.state::<OpenConnect>();
+    let observed = runtime.status.subscribe();
+    let joining = {
+        let s = observed.borrow();
+        s.phase == ConnectionPhase::Connecting && s.endpoint_id.as_deref() == Some(id)
+    };
+    if joining {
+        // The original launch owns its timeout and cancellation. Share the result.
+        return wait_ready(observed, id).await;
+    }
+    let _guard = runtime
+        .operation
+        .try_lock()
+        .map_err(|_| AppError::Invalid("A VPN connection is already in progress.".into()))?;
+    let status = runtime.status.borrow().clone();
+    if status.phase == ConnectionPhase::Connected && status.endpoint_id.as_deref() == Some(id) {
+        if ssh_sudo && !super::sudo::sudo_cached().await {
+            let state = app.state::<Arc<AppState>>();
+            let endpoints = load(&state.db)?;
+            let endpoint = lookup(&endpoints, id)?;
+            ask(app, &runtime, endpoint.prompt(false, false, true)).await?;
+        }
+        let current = runtime.status.borrow();
+        if current.phase == ConnectionPhase::Connected && current.endpoint_id.as_deref() == Some(id)
+        {
+            return Ok(current.transport_peer);
+        }
+        return Err(AppError::Other(
+            "The VPN disconnected before SSH could start.".into(),
+        ));
+    }
+    if status.phase.is_active() || status.phase == ConnectionPhase::Stopping {
+        return Err(AppError::Invalid(
+            "Disconnect the active VPN endpoint before connecting to another.".into(),
+        ));
+    }
+    executable()?;
+    let state = app.state::<Arc<AppState>>();
+    let all = load(&state.db)?;
+    let endpoint = lookup(&all, id)?;
+    let mut login = credentials(&state, endpoint)?;
+    let retry =
+        status.endpoint_id.as_deref() == Some(id) && status.phase == ConnectionPhase::Failed;
+    let password = login.password.is_empty() || retry;
+    let second = endpoint.require_second != Some(false) && (login.second.is_empty() || retry);
+    let admin = !super::sudo::sudo_cached().await;
+    if password || second || admin {
+        let answer = ask(app, &runtime, endpoint.prompt(password, second, admin)).await?;
+        if password {
+            login.password = answer.0;
+        }
+        if second {
+            login.second = answer.1;
+        }
+    }
+    validate_passwords(&login.password, &login.second)?;
+    if login.password.is_empty()
+        || (endpoint.require_second == Some(true) && login.second.is_empty())
+    {
+        return Err(AppError::Invalid(
+            "Enter the credentials required by this VPN endpoint.".into(),
+        ));
+    }
+    let rx = runtime.status.subscribe();
+    {
+        let mut session = runtime.session.lock().await;
+        let (child, input) = launch(&endpoint.gateway, &login.password, &login.second).await?;
+        runtime.status.send_replace(OcStatus {
+            transport_peer: None,
+            endpoint_id: Some(id.to_owned()),
             phase: ConnectionPhase::Connecting,
             message: None,
-        };
-        let _ = app.emit("openconnect-changed", ());
+        });
         session.control = Some(input);
-        session.worker = Some(tokio::spawn(monitor(app, child, runtime.status.clone())));
+        session.worker = Some(tokio::spawn(monitor(
+            app.clone(),
+            child,
+            runtime.status.clone(),
+        )));
+        let _ = app.emit("openconnect-changed", ());
     }
-    Ok(settings)
+    match tokio::time::timeout(Duration::from_secs(120), wait_ready(rx, id)).await {
+        Ok(result) => result,
+        Err(_) => {
+            runtime.stop(app).await?;
+            Err(AppError::Other("VPN connection timed out.".into()))
+        }
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn oc_connect(app: AppHandle, id: String) -> AppResult<()> {
+    ensure_connected(&app, &id, false).await.map(|_| ())
 }
 
 #[cfg(test)]
@@ -370,6 +709,59 @@ mod tests {
             "",
         ] {
             assert!(gateway(bad).validate().is_err());
+        }
+    }
+
+    #[test]
+    fn legacy_gateway_keeps_its_identity_and_keychain_on_upgrade() -> AppResult<()> {
+        let db = Database::open(":memory:")?;
+        SettingsRepo::new(&db).set_raw(SETTINGS, r#"{"gateway":{"endpoint":"https://vpn.test/","username":"user","group":"work"},"remember_password":true,"remember_second":false}"#)?;
+        let mut endpoints = load(&db)?;
+        assert_eq!(endpoints[0].secret_key(), SECRET);
+        assert!(endpoints[0].remember_password);
+        assert_eq!(endpoints[0].require_second, None);
+        let mut other = endpoints[0].clone();
+        other.id = Uuid::new_v4().to_string();
+        other.name = "Other".into();
+        assert_ne!(other.secret_key(), SECRET);
+        endpoints.push(other);
+        SettingsRepo::new(&db).set_raw(SETTINGS, &serde_json::to_string(&endpoints)?)?;
+        let restored = load(&db)?;
+        assert!(restored == endpoints);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn linked_profile_waits_for_the_selected_vpn() {
+        let status = OcStatus {
+            endpoint_id: Some("campus".into()),
+            phase: ConnectionPhase::Connecting,
+            ..Default::default()
+        };
+        let (tx, rx) = watch::channel(status);
+        let waiting = wait_ready(rx, "campus");
+        tokio::pin!(waiting);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(10), &mut waiting)
+                .await
+                .is_err()
+        );
+        assert!(wait_ready(tx.subscribe(), "other").await.is_err());
+        tx.send_modify(|s| {
+            s.phase = ConnectionPhase::Connected;
+            s.transport_peer = Some("192.0.2.1:443".parse().unwrap());
+        });
+        assert_eq!(
+            waiting.await.unwrap(),
+            Some("192.0.2.1:443".parse().unwrap())
+        );
+        for phase in [
+            ConnectionPhase::Failed,
+            ConnectionPhase::Stopping,
+            ConnectionPhase::Disconnected,
+        ] {
+            tx.send_modify(|s| s.phase = phase);
+            assert!(wait_ready(tx.subscribe(), "campus").await.is_err());
         }
     }
 

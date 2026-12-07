@@ -2,9 +2,11 @@
 
 On macOS and Linux, the **OpenConnect** sidebar entry connects to a Cisco AnyConnect gateway using its password and second-password login form. Install OpenConnect and its vpnc-script first. On macOS use `brew install openconnect`. On Debian or Ubuntu use `sudo apt install openconnect vpnc-scripts`.
 
-Enter the VPN endpoint, username and, if your gateway offers multiple groups, the authentication group. **Save settings** remembers these details. **Connect** also saves them and starts the tunnel. Enter a fresh 2FA code for each login. The two checkboxes let you store a reusable password for either field in the OS keychain. Clear a checkbox and save to forget that password.
+Create a named gateway under **OpenConnect → Add endpoint**, or use **New endpoint** in the OpenConnect section of the profile editor. Enter its HTTPS address, username and optional authentication group. Enable the second-password field for gateways that use 2FA. Reusable credentials can be saved separately in the OS keychain. Leave the second password unsaved for rotating codes.
 
-Use **Disconnect** on the OpenConnect page to close the tunnel. Quitting the desktop app also disconnects it. SSH profiles and their tray controls remain available through the existing sshuttle interface.
+Under **Profiles**, select the gateway in **Connect VPN before SSH** and save the profile. Starting that profile from the dashboard or the tray connects OpenConnect first. The desktop login dialog requests any missing VPN password or second factor. A connected session to the same endpoint is reused. Cancelling login or a failed VPN connection stops the profile launch.
+
+Disconnecting SSH leaves the VPN available for other profiles. Use **Disconnect** on the OpenConnect page to close the VPN. Quitting the app closes both tunnels.
 
 **[Download the latest desktop release for macOS, Linux or Windows](https://github.com/drlechk/sshuttle-ui/releases/latest)**
 

@@ -1,3 +1,4 @@
+import { ProfileVpnEndpoint } from "@/components/ProfileVpnEndpoint";
 import { isTauri, isWindowsDesktop, usesProfileSudo } from "@/services/tauri";
 import { homeDir, join } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -56,6 +57,7 @@ export function ProfileForm({
   const [cfg, setCfg] = useState<SshuttleConfig>(
     initial?.config ?? { ...DEFAULT_CONFIG },
   );
+  const [editingEndpoint, setEditingEndpoint] = useState(false);
   const [preview, setPreview] = useState<string>("");
   const [keys, setKeys] = useState<Awaited<
     ReturnType<typeof systemService.sshKeys>
@@ -234,6 +236,14 @@ export function ProfileForm({
           </label>
         )}
       </section>
+
+      {(!isWindowsDesktop() || cfg.vpnEndpointId) && (
+        <ProfileVpnEndpoint
+          selected={cfg.vpnEndpointId}
+          onSelect={(id) => updateCfg({ vpnEndpointId: id })}
+          onEditingChange={setEditingEndpoint}
+        />
+      )}
 
       {mode === "create" && (
         <section className="card space-y-3">
@@ -668,7 +678,7 @@ export function ProfileForm({
         <button
           type="button"
           className="btn-primary"
-          disabled={saving || !name.trim()}
+          disabled={saving || editingEndpoint || !name.trim()}
           onClick={() => void save()}
         >
           {mode === "create" ? "Create profile" : "Save changes"}

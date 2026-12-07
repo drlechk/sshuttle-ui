@@ -9,6 +9,7 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use super::openconnect::{self, OcSettings};
 use crate::audit::{log_audit, AuditActor, AuditResult};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
@@ -19,12 +20,14 @@ pub const BACKUP_FORMAT_VERSION: u32 = 1;
 
 const APP_SETTINGS_KEY: &str = "app_settings";
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct FullBackup {
     pub format_version: u32,
     pub exported_at: String,
     pub app: AppSettings,
     pub profiles: Vec<Profile>,
+    #[serde(default)]
+    pub vpn_endpoints: Vec<OcSettings>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -78,6 +81,7 @@ fn build_backup_json(state: &Arc<AppState>) -> AppResult<String> {
         exported_at: Utc::now().to_rfc3339(),
         app: settings,
         profiles,
+        vpn_endpoints: openconnect::load(&state.db)?,
     };
     serde_json::to_string_pretty(&backup).map_err(Into::into)
 }
@@ -112,7 +116,7 @@ fn import_full_backup_impl(
     args: ImportBackupArgs,
     state: &Arc<AppState>,
 ) -> AppResult<ImportBackupResult> {
-    let incoming: FullBackup = serde_json::from_str(&args.json)
+    let mut incoming: FullBackup = serde_json::from_str(&args.json)
         .map_err(|e| AppError::Invalid(format!("invalid backup JSON: {e}")))?;
     if incoming.format_version != BACKUP_FORMAT_VERSION {
         return Err(AppError::Invalid(format!(
@@ -124,6 +128,12 @@ fn import_full_backup_impl(
     let settings_applied = args.apply_settings;
     let count = state.db.with_conn(|conn| {
         let tx = conn.transaction()?;
+        openconnect::backup::restore(
+            &tx,
+            incoming.vpn_endpoints,
+            &mut incoming.profiles,
+            settings_applied,
+        )?;
         if args.merge_profiles {
             for p in &incoming.profiles {
                 ProfileRepo::upsert_profile_tx(&tx, p)?;

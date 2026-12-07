@@ -1,49 +1,35 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
-import { Cable, Unplug } from "lucide-react";
-import toast from "react-hot-toast";
-
-import { commands, type OcGateway, type OcSettings } from "@/bindings";
+import { Cable, Plus } from "lucide-react";
+import { commands, type OcSettings } from "@/bindings";
+import { EndpointEditor, emptyEndpoint } from "@/components/EndpointEditor";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PhaseBadge } from "@/components/PhaseBadge";
-import { SudoPasswordDialog } from "@/components/SudoPasswordDialog";
 import type { useOpenConnectStatus } from "@/hooks/useOpenConnectStatus";
-import { sudoService } from "@/services/sudo";
 import { isTauri, unwrap } from "@/services/tauri";
-
-const empty: OcSettings = {
-  gateway: { endpoint: "", username: "", group: "" },
-  remember_password: false,
-  remember_second: false,
-};
 
 export function OpenConnectPage() {
   const { status, refresh } =
     useOutletContext<ReturnType<typeof useOpenConnectStatus>>();
-  const [settings, setSettings] = useState(empty);
-  const [saved, setSaved] = useState(empty);
-  const [password, setPassword] = useState("");
-  const [second, setSecond] = useState("");
+  const [items, setItems] = useState<OcSettings[]>([]);
+  const [editing, setEditing] = useState<OcSettings | null>(null);
+  const [removing, setRemoving] = useState<OcSettings | null>(null);
+  const [connecting, setConnecting] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [prompt, setPrompt] = useState<{ hasSavedPassword: boolean } | null>(
-    null,
-  );
   const active = ["connecting", "connected", "stopping"].includes(status.phase);
-  const locked = !ready || active || busy;
-
   useEffect(() => {
-    let live = true;
     if (!isTauri()) {
       setError("Open the desktop app to configure your VPN.");
       return;
     }
+    let live = true;
     unwrap(commands.ocSettings())
-      .then((value) => {
+      .then((all) => {
         if (live) {
-          setSaved(value);
-          setSettings(value);
+          setItems(all);
           setReady(true);
+          if (!all.length) setEditing(emptyEndpoint);
         }
       })
       .catch((e) => {
@@ -54,230 +40,146 @@ export function OpenConnectPage() {
     };
   }, []);
 
-  const setGateway = (key: keyof OcGateway, value: string) => {
-    setSettings({ ...empty, gateway: { ...settings.gateway, [key]: value } });
-    setPassword("");
-    setSecond("");
+  async function connect(id: string) {
+    setConnecting(id);
     setError("");
-  };
-
-  const apply = async (connect: boolean) => {
     try {
-      const next = await unwrap(
-        commands.ocApply(settings, password, second, connect),
-      );
-      setSettings(next);
-      setSaved(next);
-      if (connect || next.remember_password) setPassword("");
-      if (connect || next.remember_second) setSecond("");
-      if (!connect) toast.success("VPN settings saved");
+      await unwrap(commands.ocConnect(id));
       await refresh();
     } catch (e) {
       setError(String(e));
     } finally {
-      setBusy(false);
+      setConnecting(null);
     }
-  };
+  }
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (locked) return;
-    const connect =
-      ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)
-        ?.value !== "save";
-    setBusy(true);
-    setError("");
+  async function remove() {
+    if (!removing) return;
     try {
-      if (connect) {
-        const sudo = await sudoService.status();
-        if (!sudo.cached) {
-          if (sudo.nativePrompts) {
-            if (!(await sudoService.authenticateInteractively())) {
-              setBusy(false);
-              return;
-            }
-          } else if (
-            !(
-              sudo.hasSavedPassword &&
-              (await sudoService.authenticate(null, false).catch(() => false))
-            )
-          ) {
-            setPrompt(sudo);
-            return;
-          }
-        }
-      }
-      await apply(connect);
-    } catch (e) {
-      setError(String(e));
-      setBusy(false);
-    }
-  };
-
-  const disconnect = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await unwrap(commands.ocDisconnect());
-      await refresh();
+      await unwrap(commands.ocDelete(removing.id));
+      setItems(items.filter((e) => e.id !== removing.id));
     } catch (e) {
       setError(String(e));
     } finally {
-      setBusy(false);
+      setRemoving(null);
     }
-  };
+  }
 
-  const sameGateway =
-    settings.gateway.endpoint === saved.gateway.endpoint &&
-    settings.gateway.username === saved.gateway.username &&
-    settings.gateway.group === saved.gateway.group;
-  const hasSavedPassword =
-    sameGateway && saved.remember_password && settings.remember_password;
-  const hasSavedSecond =
-    sameGateway && saved.remember_second && settings.remember_second;
   return (
-    <section className="max-w-2xl space-y-6">
-      <header className="flex items-start justify-between gap-4">
+    <section className="max-w-3xl space-y-5">
+      <header className="flex items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">OpenConnect</h1>
           <p className="mt-1 text-sm text-ink-400">
-            Connect to a Cisco AnyConnect VPN gateway.
+            Cisco AnyConnect VPN endpoints
           </p>
         </div>
-        <PhaseBadge phase={status.phase} />
+        <button
+          className="btn-secondary"
+          disabled={!ready || editing !== null}
+          onClick={() => {
+            setError("");
+            setEditing(emptyEndpoint);
+          }}
+        >
+          <Plus size={16} />
+          Add endpoint
+        </button>
       </header>
-      <form className="card space-y-5" onSubmit={(event) => void submit(event)}>
-        <fieldset disabled={locked} className="space-y-4">
-          <label className="block space-y-1">
-            <span className="label">VPN endpoint</span>
-            <input
-              className="input"
-              placeholder="https://vpn.example.com"
-              required
-              spellCheck={false}
-              value={settings.gateway.endpoint}
-              onChange={(e) => setGateway("endpoint", e.target.value)}
-            />
-          </label>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block space-y-1">
-              <span className="label">Username</span>
-              <input
-                className="input"
-                autoComplete="username"
-                required
-                spellCheck={false}
-                value={settings.gateway.username}
-                onChange={(e) => setGateway("username", e.target.value)}
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="label">Authentication group (optional)</span>
-              <input
-                className="input"
-                value={settings.gateway.group}
-                onChange={(e) => setGateway("group", e.target.value)}
-              />
-            </label>
-          </div>
-          <label className="block space-y-1">
-            <span className="label">VPN password</span>
-            <input
-              className="input"
-              type="password"
-              autoComplete="off"
-              value={password}
-              placeholder={hasSavedPassword ? "Saved in keychain" : ""}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={settings.remember_password}
-              onChange={(e) =>
-                setSettings({
-                  ...settings,
-                  remember_password: e.target.checked,
-                })
-              }
-            />
-            Remember VPN password in keychain
-          </label>
-          <label className="block space-y-1">
-            <span className="label">Second password / 2FA code</span>
-            <input
-              className="input"
-              type="password"
-              autoComplete="one-time-code"
-              value={second}
-              placeholder={
-                hasSavedSecond
-                  ? "Saved in keychain"
-                  : "Enter if required by your gateway"
-              }
-              onChange={(e) => setSecond(e.target.value)}
-            />
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={settings.remember_second}
-              onChange={(e) =>
-                setSettings({ ...settings, remember_second: e.target.checked })
-              }
-            />
-            Remember a reusable second password in keychain
-          </label>
-        </fieldset>
-        {(error || status.message) && (
-          <p role="alert" className="text-sm text-red-400">
-            {error || status.message}
-          </p>
-        )}
-        <div className="flex items-center gap-2">
-          {active ? (
-            <button
-              className="btn-danger"
-              type="button"
-              disabled={busy || status.phase === "stopping"}
-              onClick={() => void disconnect()}
-            >
-              <Unplug size={16} />
-              Disconnect
-            </button>
-          ) : (
-            <button
-              className="btn-primary"
-              type="submit"
-              value="connect"
-              disabled={locked || (!password && !hasSavedPassword)}
-            >
-              <Cable size={16} />
-              Connect
-            </button>
-          )}
-          <button
-            className="btn-secondary"
-            type="submit"
-            value="save"
-            disabled={locked}
+      {(error || status.message) && (
+        <p role="alert" className="text-sm text-red-400">
+          {error || status.message}
+        </p>
+      )}
+      {items.map((item) => {
+        const current = item.id === status.endpoint_id;
+        const running = current && active;
+        return (
+          <article
+            className="card flex flex-wrap items-center justify-between gap-4"
+            key={item.id}
           >
-            Save settings
-          </button>
-        </div>
-      </form>
-      <SudoPasswordDialog
-        open={prompt !== null}
-        hasSavedPassword={prompt?.hasSavedPassword ?? false}
-        onCancel={() => {
-          setPrompt(null);
-          setBusy(false);
-        }}
-        onAuthenticated={() => {
-          setPrompt(null);
-          void apply(true);
-        }}
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="font-semibold">{item.name}</h2>
+                {current && <PhaseBadge phase={status.phase} compact />}
+              </div>
+              <p className="mt-1 break-all text-sm text-ink-400">
+                {item.gateway.username} · {item.gateway.endpoint}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {running ? (
+                <button
+                  className="btn-danger"
+                  disabled={status.phase === "stopping"}
+                  onClick={() => {
+                    setError("");
+                    void unwrap(commands.ocDisconnect()).catch((e) =>
+                      setError(String(e)),
+                    );
+                  }}
+                >
+                  Disconnect
+                </button>
+              ) : (
+                <button
+                  className="btn-primary"
+                  disabled={active || !!connecting || editing !== null}
+                  onClick={() => void connect(item.id)}
+                >
+                  <Cable size={16} />
+                  Connect
+                </button>
+              )}
+              <button
+                className="btn-secondary"
+                disabled={running || !!connecting || editing !== null}
+                onClick={() => {
+                  setError("");
+                  setEditing(item);
+                }}
+              >
+                Edit
+              </button>
+              <button
+                className="btn-ghost"
+                disabled={running || !!connecting || editing !== null}
+                onClick={() => {
+                  setError("");
+                  setRemoving(item);
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          </article>
+        );
+      })}
+      {editing && (
+        <EndpointEditor
+          key={editing.id}
+          initial={editing}
+          onCancel={() => setEditing(null)}
+          onSave={(value) => {
+            setItems((all) =>
+              editing.id
+                ? all.map((e) => (e.id === value.id ? value : e))
+                : [...all, value],
+            );
+            setEditing(null);
+            setError("");
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={!!removing}
+        title={`Delete ${removing?.name}?`}
+        description="This removes the endpoint and its saved VPN credentials."
+        variant="danger"
+        confirmLabel="Delete"
+        onCancel={() => setRemoving(null)}
+        onConfirm={remove}
       />
     </section>
   );

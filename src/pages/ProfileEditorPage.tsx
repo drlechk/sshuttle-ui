@@ -71,7 +71,7 @@ export function ProfileEditorPage() {
           {isNew ? "New profile" : `Edit ${profile?.name ?? "profile"}`}
         </h1>
         <p className="mt-1 text-sm text-ink-400">
-          All fields map to sshuttle/SSH flags — preview updates as you type.
+          Configure the SSH tunnel and its optional OpenConnect VPN endpoint.
         </p>
       </header>
 

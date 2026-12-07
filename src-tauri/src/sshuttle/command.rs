@@ -85,6 +85,9 @@ pub struct SshuttleConfig {
     /// Post-disconnect script path
     #[serde(default)]
     pub post_disconnect_script: Option<String>,
+    // OpenConnect endpoint to establish before starting this SSH tunnel.
+    #[serde(default)]
+    pub vpn_endpoint_id: Option<String>,
 }
 
 fn default_subnets() -> Vec<String> {
@@ -97,6 +100,7 @@ fn default_true() -> bool {
 impl Default for SshuttleConfig {
     fn default() -> Self {
         Self {
+            vpn_endpoint_id: None,
             sudo: false,
             username: String::new(),
             host: String::new(),

@@ -51,7 +51,7 @@ async previewCommand(config: SshuttleConfig) : Promise<Result<PreviewArgsOut, st
     else return { status: "error", error: e  as any };
 }
 },
-async ocSettings() : Promise<Result<OcSettings, string>> {
+async ocSettings() : Promise<Result<OcSettings[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("oc_settings") };
 } catch (e) {
@@ -62,9 +62,36 @@ async ocSettings() : Promise<Result<OcSettings, string>> {
 async ocStatus() : Promise<OcStatus> {
     return await TAURI_INVOKE("oc_status");
 },
-async ocApply(settings: OcSettings, password: string, second: string, connect: boolean) : Promise<Result<OcSettings, string>> {
+async ocSave(settings: OcSettings, password: string, second: string) : Promise<Result<OcSettings, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("oc_apply", { settings, password, second, connect }) };
+    return { status: "ok", data: await TAURI_INVOKE("oc_save", { settings, password, second }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async ocDelete(id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("oc_delete", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async ocPending() : Promise<OcPrompt | null> {
+    return await TAURI_INVOKE("oc_pending");
+},
+async ocReply(id: string, cancelled: boolean, password: string, second: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("oc_reply", { id, cancelled, password, second }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async ocConnect(id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("oc_connect", { id }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -639,8 +666,9 @@ export type NetworkChangeReason =
 "default_route"
 export type NewProfile = { name: string; tags?: string[]; favorite?: boolean; config: SshuttleConfig }
 export type OcGateway = { endpoint: string; username: string; group: string }
-export type OcSettings = { gateway: OcGateway; remember_password: boolean; remember_second: boolean }
-export type OcStatus = { phase: ConnectionPhase; message: string | null }
+export type OcPrompt = { second_required: boolean; request_id: string; name: string; gateway: OcGateway; password: boolean; second: boolean; admin: boolean }
+export type OcSettings = { id: string; name: string; gateway: OcGateway; require_second: boolean | null; remember_password: boolean; remember_second: boolean }
+export type OcStatus = { endpoint_id: string | null; phase: ConnectionPhase; message: string | null }
 export type PolicyOverrides = { forceKillSwitch: boolean | null; forceDefaultProfileId: string | null; lockTheme: string | null; disableProfileEditing: boolean | null; allowedSubnetsRegex: string | null; sourcePath: string | null }
 export type PreflightArgs = { profileId: string }
 export type PreflightReport = { profileId: string; sshuttlePath: string | null; sshPath: string | null; hostResolved: boolean; resolvedAddresses: string[]; dnsElapsedMs: number; sshBatchProbeOk: boolean; sshBatchProbeDetail: string | null; skippedSshProbe: boolean; skippedReason: string | null }
@@ -792,7 +820,7 @@ preConnectScript?: string | null;
 /**
  * Post-disconnect script path
  */
-postDisconnectScript?: string | null }
+postDisconnectScript?: string | null; vpnEndpointId?: string | null }
 export type SshuttleProcess = { pid: number; command: string; 
 /**
  * True when the command line was invoked through `sudo` — these

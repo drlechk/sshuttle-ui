@@ -6,6 +6,7 @@ import { isTauri, isWindowsDesktop, onTauri } from "@/services/tauri";
 export function useOpenConnectStatus() {
   const [status, setStatus] = useState<OcStatus>({
     phase: "idle",
+    endpoint_id: null,
     message: null,
   });
   const sequence = useRef(0);

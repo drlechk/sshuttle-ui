@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-56 -56 832 832">
-  <title>Tunnelportal</title>
+  <title>OC Shuttle UI</title>
   <defs>
     <clipPath id="tile">
       <path d="M197 0h326c131 0 197 66 197 197v326c0 131-66 197-197 197H197C66 720 0 654 0 523V197C0 66 66 0 197 0Z"/>
@@ -9,5 +9,10 @@
     <path fill="#ff9566" d="M0 0h720v720H0z"/>
     <path fill="#24201d" d="M129 522V346c0-126 102-227 226-227 131 0 236 103 236 232v192h-81V351c0-88-67-157-153-157-84 0-147 66-147 152v176Z"/>
     <path fill="#24201d" d="M-12 584c153-26 338-74 385-111 24-19 4-28-56-35 91-1 141 17 141 48 0 75-216 141-470 195Z"/>
+    <path d="M442 0h278v267C566 266 443 150 442 0Z" fill="#2256bb"/>
+    <g transform="translate(533 71) scale(1.55)" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round">
+      <ellipse cx="22" cy="24" rx="16" ry="20"/>
+      <path d="M82 9c-3-4-7-5-12-5-12 0-18 9-18 20s6 20 18 20c5 0 9-1 13-6"/>
+    </g>
   </g>
 </svg>

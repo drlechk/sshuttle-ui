@@ -32,6 +32,7 @@ pub async fn connect_specific_profile(app: &AppHandle, profile_id: &str) -> AppR
     let profile = crate::storage::profiles::ProfileRepo::new(&state.db).get(profile_id)?;
     if cfg!(unix)
         && !cfg!(target_os = "macos")
+        && profile.config.vpn_endpoint_id.is_none()
         && profile.config.sudo
         && !crate::commands::sudo::sudo_authenticate(None, false, None, state.clone()).await?
     {

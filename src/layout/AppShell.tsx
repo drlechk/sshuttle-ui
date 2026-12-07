@@ -9,6 +9,7 @@ import { KillSwitchOverlay } from "@/components/KillSwitchOverlay";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { ShortcutsOverlay } from "@/components/ShortcutsOverlay";
 import { SkipToContent } from "@/components/SkipToContent";
+import { OpenConnectLogin } from "@/components/OpenConnectLogin";
 import { Sidebar } from "@/components/Sidebar";
 import { StatusBar } from "@/components/StatusBar";
 import { useOpenConnectStatus } from "@/hooks/useOpenConnectStatus";
@@ -80,6 +81,7 @@ export function AppShell() {
         </main>
       </div>
       <StatusBar openConnect={openConnect.status} />
+      <OpenConnectLogin />
       <EulaModal />
       <KillSwitchOverlay />
       <OnboardingModal />

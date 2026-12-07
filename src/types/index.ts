@@ -1,6 +1,7 @@
 export type SshAuth = "agent" | "key" | "password";
 
 export interface SshuttleConfig {
+  vpnEndpointId: string | null;
   sudo: boolean;
   username: string;
   host: string;
@@ -218,6 +219,7 @@ export interface DiagnosticsBundle {
 }
 
 export const DEFAULT_CONFIG: SshuttleConfig = {
+  vpnEndpointId: null,
   sudo: false,
   username: "",
   host: "",
