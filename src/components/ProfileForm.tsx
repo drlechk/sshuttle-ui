@@ -27,6 +27,14 @@ function listToLines(list: string[]): string {
   return list.join("\n");
 }
 
+function normalizeRoutes(config: SshuttleConfig): SshuttleConfig {
+  return {
+    ...config,
+    subnets: config.subnets.map((route) => route.trim()).filter(Boolean),
+    excludeSubnets: config.excludeSubnets.map((route) => route.trim()).filter(Boolean),
+  };
+}
+
 function tagsToStr(tags: string[]): string {
   return tags.join(", ");
 }
@@ -167,7 +175,7 @@ export function ProfileForm({
   useEffect(() => {
     const t = window.setTimeout(() => {
       void connectionService
-        .preview(cfg)
+        .preview(normalizeRoutes(cfg))
         .then((o) => setPreview(o.command))
         .catch(() => setPreview("(fix validation errors to preview)"));
     }, 320);
@@ -182,7 +190,7 @@ export function ProfileForm({
         name: name.trim(),
         tags: strToTags(tagsStr),
         favorite,
-        config: cfg,
+        config: normalizeRoutes(cfg),
       });
     } catch (e) {
       toastError(e);
@@ -491,7 +499,7 @@ export function ProfileForm({
             className="input min-h-[100px] font-mono text-xs"
             value={listToLines(cfg.subnets)}
             onChange={(e) =>
-              updateCfg({ subnets: linesToList(e.target.value) })
+              updateCfg({ subnets: e.target.value.split("\n") })
             }
           />
         </label>
@@ -501,7 +509,7 @@ export function ProfileForm({
             className="input min-h-[80px] font-mono text-xs"
             value={listToLines(cfg.excludeSubnets)}
             onChange={(e) =>
-              updateCfg({ excludeSubnets: linesToList(e.target.value) })
+              updateCfg({ excludeSubnets: e.target.value.split("\n") })
             }
           />
         </label>
