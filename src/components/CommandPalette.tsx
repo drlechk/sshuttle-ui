@@ -172,7 +172,7 @@ export function CommandPalette({ open, onClose, onPick }: CommandPaletteProps) {
 
                 {sortedProfiles.length > 0 && (
                   <Command.Group
-                    heading="Profiles"
+                    heading="SSH Profiles"
                     className="px-2 pt-2 text-xs uppercase tracking-wide text-ink-500"
                   >
                     {sortedProfiles.map((p) => {
@@ -272,7 +272,7 @@ export function CommandPalette({ open, onClose, onPick }: CommandPaletteProps) {
                     ...(!isWindowsDesktop() ? [{ to: "/openconnect", label: "OpenConnect", icon: Network }] : []),
                     {
                       to: "/profiles",
-                      label: "Profiles",
+                      label: "SSH Profiles",
                       icon: Link2,
                     },
                     {

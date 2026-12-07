@@ -62,7 +62,7 @@ export function DashboardPage() {
 
   const connect = async () => {
     if (!profileId) {
-      toast.error("Select a profile or create one under Profiles.");
+      toast.error("Select a profile or create one under SSH Profiles.");
       return;
     }
     if (selectedIsActive) {
@@ -166,7 +166,7 @@ export function DashboardPage() {
               htmlFor="dashboard-profile"
               className="label block w-full sm:w-auto"
             >
-              Profile
+              SSH profile
             </label>
             <select
               id="dashboard-profile"
@@ -175,7 +175,7 @@ export function DashboardPage() {
               value={profileId}
               onChange={(e) => setProfileId(e.target.value)}
             >
-              <option value="">Select profile…</option>
+              <option value="">Select SSH profile…</option>
               {profiles.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.favorite ? "★ " : ""}
@@ -289,7 +289,7 @@ export function DashboardPage() {
         </div>
         <pre className="max-h-48 overflow-auto rounded-lg border border-ink-800 bg-ink-950 p-4 font-mono text-xs leading-relaxed text-brand-200 light:border-ink-200 light:bg-white light:text-ink-900">
           {connection?.command_preview ??
-            "When you connect, the exact sshuttle command line appears here. Edit routing and SSH options per profile under Profiles."}
+            "When you connect, the exact sshuttle command line appears here. Edit routing and SSH options per profile under SSH Profiles."}
         </pre>
       </section>
 

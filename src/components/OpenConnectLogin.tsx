@@ -6,7 +6,11 @@ import { isTauri, onTauri, unwrap } from "@/services/tauri";
 import { sudoService } from "@/services/sudo";
 import { toastError } from "@/utils/toastError";
 
-export function OpenConnectLogin() {
+export function OpenConnectLogin({
+  standalone = false,
+}: {
+  standalone?: boolean;
+}) {
   const [prompt, setPrompt] = useState<OcPrompt | null>(null);
   useEffect(() => {
     if (!isTauri()) return;
@@ -27,10 +31,20 @@ export function OpenConnectLogin() {
       void listener.then((off) => off());
     };
   }, []);
-  return prompt && <Login key={prompt.request_id} prompt={prompt} />;
+  return (
+    prompt && (
+      <Login key={prompt.request_id} prompt={prompt} standalone={standalone} />
+    )
+  );
 }
 
-function Login({ prompt }: { prompt: OcPrompt }) {
+function Login({
+  prompt,
+  standalone,
+}: {
+  prompt: OcPrompt;
+  standalone: boolean;
+}) {
   const [password, setPassword] = useState("");
   const [second, setSecond] = useState("");
   const [busy, setBusy] = useState(false);
@@ -111,7 +125,11 @@ function Login({ prompt }: { prompt: OcPrompt }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="vpn-login-title"
-        className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 p-6"
+        className={
+          standalone
+            ? "h-screen overflow-y-auto"
+            : "fixed inset-0 z-[120] flex items-center justify-center bg-black/60 p-6"
+        }
         onKeyDown={(e) => {
           if (e.key === "Escape" && !busy) {
             e.preventDefault();
@@ -122,7 +140,11 @@ function Login({ prompt }: { prompt: OcPrompt }) {
         <form
           id="vpn-login"
           tabIndex={-1}
-          className="card w-full max-w-md space-y-4 !bg-ink-950 light:!bg-white"
+          className={
+            standalone
+              ? "min-h-full space-y-4 p-6"
+              : "card w-full max-w-md space-y-4 !bg-ink-950 light:!bg-white"
+          }
           onSubmit={(e) => void submit(e)}
         >
           <div>

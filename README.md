@@ -4,7 +4,7 @@ On macOS and Linux, the **OpenConnect** sidebar entry connects to a Cisco AnyCon
 
 Create a named gateway under **OpenConnect → Add endpoint**, or use **New endpoint** in the OpenConnect section of the profile editor. Enter its HTTPS address, username and optional authentication group. Enable the second-password field for gateways that use 2FA. Reusable credentials can be saved separately in the OS keychain. Leave the second password unsaved for rotating codes.
 
-Under **Profiles**, select the gateway in **Connect VPN before SSH** and save the profile. Starting that profile from the dashboard or the tray connects OpenConnect first. The desktop login dialog requests any missing VPN password or second factor. A connected session to the same endpoint is reused. Cancelling login or a failed VPN connection stops the profile launch.
+Under **SSH Profiles**, select the gateway in **Connect VPN before SSH** and save the profile. The profile list shows the linked VPN by name. Starting that profile from the dashboard or the tray connects OpenConnect first. When a tray connection needs a password or second factor, a separate login window opens and closes after submission or cancellation. A connected session to the same endpoint is reused. Cancelling login or a failed VPN connection stops the profile launch.
 
 Disconnecting SSH leaves the VPN available for other profiles. Use **Disconnect** on the OpenConnect page to close the VPN. Quitting the app closes both tunnels.
 

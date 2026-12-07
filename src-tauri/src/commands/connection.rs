@@ -63,6 +63,7 @@ pub async fn start_by_profile(
             Some(&profile.id),
             Some(&profile.name),
             LaunchOptions {
+                prompt_host: crate::commands::openconnect::PromptHost::Main,
                 sudo: args.sudo.unwrap_or(profile.config.sudo),
                 interactive: args.interactive,
             },
@@ -104,6 +105,7 @@ pub async fn start_ad_hoc(
             None,
             None,
             LaunchOptions {
+                prompt_host: crate::commands::openconnect::PromptHost::Main,
                 sudo: args.sudo,
                 interactive: true,
             },

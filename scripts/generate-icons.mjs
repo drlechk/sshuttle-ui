@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,7 +26,11 @@ try {
     }
   }
   copyFileSync(join(scratch, "72x72.png"), join(icons, "tray", "portal-color.png"));
-  copyFileSync(join(root, "public/icon.svg"), join(icons, "ShuttlePortal.icon", "Assets", "portal.svg"));
+  // Icon Composer applies the system corner mask. Let the badge bleed to
+  // its edges so the catalog background cannot show through a second mask.
+  const artwork = readFileSync(join(root, "public/icon.svg"), "utf8");
+  writeFileSync(join(icons, "ShuttlePortal.icon", "Assets", "portal.svg"),
+    artwork.replace('<g clip-path="url(#tile)">', "<g>"));
   if (process.platform === "darwin") {
     execFileSync("xcrun", [
       "actool", join(icons, "ShuttlePortal.icon"), "--compile", scratch,

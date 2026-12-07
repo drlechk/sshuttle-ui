@@ -61,7 +61,7 @@ pub fn install_tray(app: &AppHandle) -> AppResult<()> {
         .icon(icon_overlay::default_icon()?)
         .icon_as_template(false)
         .menu(&menu.root)
-        .show_menu_on_left_click(false)
+        .show_menu_on_left_click(cfg!(target_os = "macos"))
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
             if let Some(profile_id) = id.strip_prefix(TRAY_PROFILE_PREFIX) {
@@ -104,6 +104,9 @@ pub fn install_tray(app: &AppHandle) -> AppResult<()> {
             }
         })
         .on_tray_icon_event(|tray, event| {
+            if cfg!(target_os = "macos") {
+                return;
+            }
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
@@ -244,7 +247,7 @@ fn menu_rows(state: &TrayState) -> Vec<Row> {
     profiles.sort_by_key(|p| !p.favorite);
     if !profiles.is_empty() {
         rows.push(Row::separator("profiles-separator"));
-        rows.push(Row::item("tray://profiles_header", "Profiles", false));
+        rows.push(Row::item("tray://profiles_header", "SSH Profiles", false));
         let mut seen = std::collections::HashSet::new();
         for p in profiles.into_iter().filter(|p| seen.insert(&p.id)).take(10) {
             let is_active = active && state.active_profile_id.as_ref() == Some(&p.id);

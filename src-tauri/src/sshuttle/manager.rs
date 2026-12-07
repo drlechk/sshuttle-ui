@@ -72,6 +72,7 @@ pub struct SshuttleManager {
 }
 
 pub struct LaunchOptions {
+    pub prompt_host: crate::commands::openconnect::PromptHost,
     pub sudo: bool,
     pub interactive: bool,
 }
@@ -188,8 +189,13 @@ impl SshuttleManager {
         let mut config = std::borrow::Cow::Borrowed(config);
         if let Some(id) = &config.vpn_endpoint_id {
             let ssh_sudo = launch.sudo && cfg!(target_os = "linux");
-            if let Some(peer) =
-                crate::commands::openconnect::ensure_connected(&self.app, id, ssh_sudo).await?
+            if let Some(peer) = crate::commands::openconnect::ensure_connected(
+                &self.app,
+                id,
+                ssh_sudo,
+                launch.prompt_host,
+            )
+            .await?
             {
                 // Keep the outer VPN transport reachable when sshuttle captures its subnet.
                 let exclusion = peer.to_string();

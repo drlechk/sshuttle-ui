@@ -65,7 +65,7 @@ export function ProfileEditorPage() {
           to="/profiles"
           className="text-sm text-brand-400 hover:underline"
         >
-          ← Profiles
+          ← SSH Profiles
         </Link>
         <h1 className="mt-4 text-2xl font-semibold tracking-tight text-ink-100 light:text-ink-900">
           {isNew ? "New profile" : `Edit ${profile?.name ?? "profile"}`}

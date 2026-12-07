@@ -346,7 +346,7 @@ export function SettingsPage() {
             <section className="card space-y-4">
               <h2 className="text-sm font-semibold text-ink-200">Defaults</h2>
               <SearchableSelect
-                label="Default profile for tray quick-connect"
+                label="Default SSH profile for tray quick-connect"
                 placeholder="None"
                 allowClear
                 value={draft.default_profile_id ?? null}

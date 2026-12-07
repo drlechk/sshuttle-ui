@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 
+import { commands } from "@/bindings";
+import { isTauri, unwrap } from "@/services/tauri";
 import { useConnectionStatus } from "@/hooks/useConnectionStatus";
 import { useProfileConnect } from "@/components/ProfileConnectProvider";
 import { connectionService } from "@/services/connection";
@@ -88,6 +90,25 @@ export function ProfilesPage() {
   );
   const [disconnectConfirmOpen, setDisconnectConfirmOpen] = useState(false);
   const [importKind, setImportKind] = useState<"ssh" | "json" | null>(null);
+
+  const [vpnNames, setVpnNames] = useState<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let live = true;
+    unwrap(commands.ocSettings())
+      .then((endpoints) => {
+        if (live) setVpnNames(new Map(endpoints.map((e) => [e.id, e.name])));
+      })
+      .catch((error) => {
+        if (live) {
+          setVpnNames(new Map());
+          toastError(error);
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const allTags = useMemo(() => {
     const set = new Set<string>();
@@ -273,7 +294,7 @@ export function ProfilesPage() {
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink-100 light:text-ink-900">
-            Profiles
+            SSH Profiles
           </h1>
           <p className="mt-1 text-sm text-ink-400">
             Saved sshuttle endpoints, routing, and SSH options. Press{" "}
@@ -508,6 +529,11 @@ export function ProfilesPage() {
                     : p.config.host}
                   {p.config.port ? `:${p.config.port}` : ""}
                 </p>
+                {p.config.vpnEndpointId && (
+                  <p className="break-words text-sm text-ink-400 light:text-ink-600">
+                    OpenConnect VPN · {vpnNames === null ? "Loading…" : vpnNames.get(p.config.vpnEndpointId) ?? "Unavailable endpoint"}
+                  </p>
+                )}
                 <p className="text-xs text-ink-500">
                   Routes: {p.config.subnets.join(", ") || "—"}
                 </p>

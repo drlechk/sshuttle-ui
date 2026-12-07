@@ -58,6 +58,7 @@ pub async fn connect_specific_profile(app: &AppHandle, profile_id: &str) -> AppR
             Some(&profile.id),
             Some(&profile.name),
             crate::sshuttle::manager::LaunchOptions {
+                prompt_host: crate::commands::openconnect::PromptHost::Tray,
                 sudo: profile.config.sudo,
                 interactive: true,
             },

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "vpn-login",
+  "description": "Receive login requests in the transient tray authentication window.",
+  "windows": ["vpn-login-*"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

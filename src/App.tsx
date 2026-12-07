@@ -1,6 +1,9 @@
 import { Suspense, lazy } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { OpenConnectLogin } from "@/components/OpenConnectLogin";
+import { isTauri } from "@/services/tauri";
 import { AppShell } from "@/layout/AppShell";
 import { NavigateRegistrar } from "@/components/NavigateRegistrar";
 import { PageLoading } from "@/components/PageLoading";
@@ -42,6 +45,9 @@ const AuditLogPage = lazy(() =>
 );
 
 export default function App() {
+  if (isTauri() && getCurrentWebviewWindow().label.startsWith("vpn-login-")) {
+    return <OpenConnectLogin standalone />;
+  }
   return (
     <BrowserRouter>
       <NavigateRegistrar />

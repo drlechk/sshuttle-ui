@@ -49,7 +49,7 @@ fn main() {
         tauri::async_runtime::block_on(manager.start(
             &SshuttleConfig { host: "localhost".into(), ..Default::default() },
             Some("fixture"), Some("Fixture"),
-            LaunchOptions { sudo: false, interactive: false }, None, None,
+            LaunchOptions { prompt_host: sshuttle_ui_lib::commands::openconnect::PromptHost::Main, sudo: false, interactive: false }, None, None,
         ))?;
         let tray = handle.tray_by_id(TRAY_ID).unwrap();
         let assert_full_color = || tray.with_inner_tray_icon(|icon| {

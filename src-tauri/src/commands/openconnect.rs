@@ -4,7 +4,10 @@ use std::{path::Path, process::Stdio, sync::Arc, time::Duration};
 
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{
+    AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
+};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, Command},
@@ -215,7 +218,14 @@ pub struct OcPrompt {
 }
 
 type Reply = Option<(String, String)>;
+#[derive(Clone, Copy)]
+pub enum PromptHost {
+    Main,
+    Tray,
+}
+
 struct Pending {
+    window_label: String,
     prompt: OcPrompt,
     reply: oneshot::Sender<Reply>,
 }
@@ -508,13 +518,19 @@ pub async fn oc_delete(
 
 #[tauri::command]
 #[specta::specta]
-pub fn oc_pending(runtime: State<'_, OpenConnect>) -> Option<OcPrompt> {
-    runtime.pending.read().as_ref().map(|p| p.prompt.clone())
+pub fn oc_pending(window: WebviewWindow, runtime: State<'_, OpenConnect>) -> Option<OcPrompt> {
+    runtime
+        .pending
+        .read()
+        .as_ref()
+        .filter(|p| p.window_label == window.label())
+        .map(|p| p.prompt.clone())
 }
 
 #[tauri::command]
 #[specta::specta]
 pub fn oc_reply(
+    window: WebviewWindow,
     id: String,
     cancelled: bool,
     password: String,
@@ -522,10 +538,38 @@ pub fn oc_reply(
     runtime: State<'_, OpenConnect>,
 ) -> AppResult<()> {
     let mut pending = runtime.pending.write();
-    if pending.as_ref().is_some_and(|p| p.prompt.request_id == id) {
+    if pending
+        .as_ref()
+        .is_some_and(|p| p.prompt.request_id == id && p.window_label == window.label())
+    {
         let p = pending.take().unwrap();
         let _ = p.reply.send((!cancelled).then_some((password, second)));
     }
+    Ok(())
+}
+
+fn open_tray_login(app: &AppHandle, label: &str) -> AppResult<()> {
+    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
+        .title("OC Shuttle UI · VPN login")
+        .inner_size(460.0, 440.0)
+        .center()
+        .visible(false)
+        .resizable(false)
+        .skip_taskbar(true)
+        .build()?;
+    let handle = app.clone();
+    let owner = label.to_owned();
+    window.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed) {
+            let runtime = handle.state::<OpenConnect>();
+            let mut pending = runtime.pending.write();
+            if pending.as_ref().is_some_and(|p| p.window_label == owner) {
+                pending.take();
+            }
+        }
+    });
+    window.show()?;
+    window.set_focus()?;
     Ok(())
 }
 
@@ -533,23 +577,45 @@ async fn ask(
     app: &AppHandle,
     runtime: &OpenConnect,
     prompt: OcPrompt,
+    host: PromptHost,
 ) -> AppResult<(String, String)> {
+    let label = match host {
+        PromptHost::Main => "main".to_owned(),
+        PromptHost::Tray => format!("vpn-login-{}", prompt.request_id),
+    };
     let (send, receive) = oneshot::channel();
-    crate::system::window_guard::show(app)?;
     *runtime.pending.write() = Some(Pending {
+        window_label: label.clone(),
         prompt,
         reply: send,
     });
-    // The modal also reads the pending request on mount, including tray clicks during startup.
-    let _ = app.emit("openconnect-prompt", ());
-    let result = tokio::time::timeout(Duration::from_secs(300), receive).await;
+    let opened = match host {
+        PromptHost::Main => crate::system::window_guard::show(app),
+        PromptHost::Tray => open_tray_login(app, &label),
+    };
+    let result = match opened {
+        Ok(()) => {
+            let _ = app.emit_to(label.as_str(), "openconnect-prompt", ());
+            match tokio::time::timeout(Duration::from_secs(300), receive).await {
+                Ok(Ok(Some(values))) => Ok(values),
+                Err(_) => Err(AppError::Invalid("VPN login timed out.".into())),
+                _ => Err(AppError::Invalid("VPN login cancelled.".into())),
+            }
+        }
+        Err(error) => Err(error),
+    };
     runtime.pending.write().take();
-    let _ = app.emit("openconnect-prompt", ());
-    match result {
-        Ok(Ok(Some(values))) => Ok(values),
-        Err(_) => Err(AppError::Invalid("VPN login timed out.".into())),
-        _ => Err(AppError::Invalid("VPN login cancelled.".into())),
+    match host {
+        PromptHost::Main => {
+            let _ = app.emit_to("main", "openconnect-prompt", ());
+        }
+        PromptHost::Tray => {
+            if let Some(window) = app.get_webview_window(&label) {
+                let _ = window.destroy();
+            }
+        }
     }
+    result
 }
 
 async fn wait_ready(
@@ -577,6 +643,7 @@ pub async fn ensure_connected(
     app: &AppHandle,
     id: &str,
     ssh_sudo: bool,
+    host: PromptHost,
 ) -> AppResult<Option<std::net::SocketAddr>> {
     if !cfg!(any(target_os = "linux", target_os = "macos")) {
         return Err(AppError::Invalid(
@@ -603,7 +670,7 @@ pub async fn ensure_connected(
             let state = app.state::<Arc<AppState>>();
             let endpoints = load(&state.db)?;
             let endpoint = lookup(&endpoints, id)?;
-            ask(app, &runtime, endpoint.prompt(false, false, true)).await?;
+            ask(app, &runtime, endpoint.prompt(false, false, true), host).await?;
         }
         let current = runtime.status.borrow();
         if current.phase == ConnectionPhase::Connected && current.endpoint_id.as_deref() == Some(id)
@@ -630,7 +697,13 @@ pub async fn ensure_connected(
     let second = endpoint.require_second != Some(false) && (login.second.is_empty() || retry);
     let admin = !super::sudo::sudo_cached().await;
     if password || second || admin {
-        let answer = ask(app, &runtime, endpoint.prompt(password, second, admin)).await?;
+        let answer = ask(
+            app,
+            &runtime,
+            endpoint.prompt(password, second, admin),
+            host,
+        )
+        .await?;
         if password {
             login.password = answer.0;
         }
@@ -676,7 +749,9 @@ pub async fn ensure_connected(
 #[tauri::command]
 #[specta::specta]
 pub async fn oc_connect(app: AppHandle, id: String) -> AppResult<()> {
-    ensure_connected(&app, &id, false).await.map(|_| ())
+    ensure_connected(&app, &id, false, PromptHost::Main)
+        .await
+        .map(|_| ())
 }
 
 #[cfg(test)]

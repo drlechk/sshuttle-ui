@@ -10,8 +10,8 @@ const STEPS = [
     body: "This app runs sshuttle — a tunnel through SSH. Pick a profile and hit Connect.",
   },
   {
-    title: "Profiles",
-    body: "Profiles save hosts, routes, and SSH keys. Import from your ~/.ssh/config on the Profiles page.",
+    title: "SSH Profiles",
+    body: "Profiles save hosts, routes, and SSH keys. Import from your ~/.ssh/config on the SSH Profiles page.",
   },
   {
     title: "Tray",
