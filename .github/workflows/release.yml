@@ -39,6 +39,7 @@ jobs:
       legacy: ${{ steps.release.outputs.legacy }}
       tag: ${{ steps.release.outputs.tag }}
       release_id: ${{ steps.release.outputs.id }}
+      verify_macos: ${{ steps.release.outputs.verify_macos }}
     steps:
       - uses: actions/checkout@v6
       - name: Resolve or create the release
@@ -54,6 +55,9 @@ jobs:
           sha=$(git rev-parse 'FETCH_HEAD^{commit}')
           version=$(git show "$sha:src-tauri/tauri.conf.json" | jq -r .version)
           [[ "v$version" == "$TAG" ]]
+          if git cat-file -e "$sha:src-tauri/Info.openconnect.plist" 2>/dev/null; then
+            echo "verify_macos=true" >> "$GITHUB_OUTPUT"
+          fi
           if ! gh release view "$TAG" --json databaseId >/dev/null; then
             gh release create "$TAG" --verify-tag --draft --title "sshuttle UI $version" --generate-notes
           fi
@@ -178,26 +182,40 @@ jobs:
           assetNamePattern: ${{ matrix.pattern }}
           includeUpdaterJson: ${{ matrix.edition == 'standard' }}
 
-      - name: Verify macOS application identity
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          set -euo pipefail
-          app=(src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
-          expected=io.sshuttle.ui
-          if [[ "$VITE_SHUTTLE_EDITION" == openconnect ]]; then expected+=.openconnect; fi
-          test "${#app[@]}" -eq 1
-          test "$(plutil -extract CFBundleIdentifier raw "${app[0]}/Contents/Info.plist")" = "$expected"
-          codesign --verify --deep --strict --all-architectures "${app[0]}"
-
   finalize:
     needs: [prepare, publish]
     if: >-
       ${{ !cancelled() && needs.prepare.result == 'success' &&
           (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ needs.prepare.outputs.verify_macos == 'true' && 'macos-15' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v6
+      - name: Verify both macOS release downloads
+        if: needs.prepare.outputs.verify_macos == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh release download "$TAG" --pattern '*.dmg'
+          mkdir dmg-check
+          verify_dmg() (
+            hdiutil attach -readonly -nobrowse -mountpoint "$PWD/dmg-check" "$1"
+            trap 'hdiutil detach "$PWD/dmg-check"' EXIT
+            shopt -s nullglob
+            apps=(dmg-check/*.app)
+            if [[ ${#apps[@]} != 1 ]]; then echo "::error::$1 must contain one app"; exit 1; fi
+            actual=$(plutil -extract CFBundleIdentifier raw "${apps[0]}/Contents/Info.plist")
+            if [[ "$actual" != "$2" ]]; then echo "::error::$1 has identifier $actual, expected $2"; exit 1; fi
+            codesign --verify --deep --strict --all-architectures "${apps[0]}" 2>&1 || {
+              echo "::error::Bundle signature verification failed for $1"; exit 1;
+            }
+          )
+          verify_dmg "sshuttle.UI_${TAG#v}_universal.dmg" io.sshuttle.ui
+          verify_dmg "OpenConnect-Shuttle-UI_${TAG#v}_macOS-universal.dmg" io.sshuttle.ui.openconnect
       - name: Verify the full package set and publish
         env:
           GH_TOKEN: ${{ github.token }}
