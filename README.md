@@ -1,4 +1,10 @@
-# sshuttle UI
+# OC Shuttle UI
+
+On macOS and Linux, the **OpenConnect** sidebar entry connects to a Cisco AnyConnect gateway using its password and second-password login form. Install OpenConnect and its vpnc-script first. On macOS use `brew install openconnect`. On Debian or Ubuntu use `sudo apt install openconnect vpnc-scripts`.
+
+Enter the VPN endpoint, username and, if your gateway offers multiple groups, the authentication group. **Save settings** remembers these details. **Connect** also saves them and starts the tunnel. Enter a fresh 2FA code for each login. The two checkboxes let you store a reusable password for either field in the OS keychain. Clear a checkbox and save to forget that password.
+
+Use **Disconnect** on the OpenConnect page to close the tunnel. Quitting the desktop app also disconnects it. SSH profiles and their tray controls remain available through the existing sshuttle interface.
 
 **[Download the latest desktop release for macOS, Linux or Windows](https://github.com/drlechk/sshuttle-ui/releases/latest)**
 

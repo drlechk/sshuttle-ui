@@ -6,6 +6,9 @@ import { NavigateRegistrar } from "@/components/NavigateRegistrar";
 import { PageLoading } from "@/components/PageLoading";
 import { ProfileConnectProvider } from "@/components/ProfileConnectProvider";
 
+const OpenConnectPage = lazy(() =>
+  import("@/pages/OpenConnectPage").then((m) => ({ default: m.OpenConnectPage })),
+);
 const DashboardPage = lazy(() =>
   import("@/pages/DashboardPage").then((m) => ({ default: m.DashboardPage })),
 );
@@ -50,6 +53,7 @@ export default function App() {
             </ProfileConnectProvider>
           }>
             <Route index element={<DashboardPage />} />
+            <Route path="openconnect" element={<OpenConnectPage />} />
             <Route path="profiles" element={<ProfilesPage />} />
             <Route path="profiles/new" element={<ProfileEditorPage />} />
             <Route path="profiles/:id/edit" element={<ProfileEditorPage />} />

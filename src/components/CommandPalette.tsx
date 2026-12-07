@@ -21,6 +21,7 @@ import { useConnectionStatus } from "@/hooks/useConnectionStatus";
 import { useProfileConnect } from "@/components/ProfileConnectProvider";
 import { connectionService } from "@/services/connection";
 import { useAppStore } from "@/store/appStore";
+import { isWindowsDesktop } from "@/services/tauri";
 import { toastError } from "@/utils/toastError";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 
@@ -268,6 +269,7 @@ export function CommandPalette({ open, onClose, onPick }: CommandPaletteProps) {
                       label: "Dashboard",
                       icon: Activity,
                     },
+                    ...(!isWindowsDesktop() ? [{ to: "/openconnect", label: "OpenConnect", icon: Network }] : []),
                     {
                       to: "/profiles",
                       label: "Profiles",

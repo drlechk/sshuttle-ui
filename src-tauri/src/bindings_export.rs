@@ -20,10 +20,10 @@
 
 use crate::commands::{
     about as about_cmd, audit as audit_cmd, backup as backup_cmd, connection as conn_cmd,
-    diagnostics as diag_cmd, dns as dns_cmd, logs as log_cmd, policy as policy_cmd,
-    preflight as pre_cmd, profiles as prof_cmd, settings as set_cmd, ssh as ssh_cmd,
-    ssh_import as ssh_imp_cmd, sudo as sudo_cmd, support as support_cmd, system as sys_cmd,
-    touch_id_sudo as tid_cmd, window as win_cmd,
+    diagnostics as diag_cmd, dns as dns_cmd, logs as log_cmd, openconnect as oc_cmd,
+    policy as policy_cmd, preflight as pre_cmd, profiles as prof_cmd, settings as set_cmd,
+    ssh as ssh_cmd, ssh_import as ssh_imp_cmd, sudo as sudo_cmd, support as support_cmd,
+    system as sys_cmd, touch_id_sudo as tid_cmd, window as win_cmd,
 };
 use crate::sshuttle::event::RuntimeEvent;
 use crate::system::deep_link::DeepLinkAction;
@@ -39,6 +39,10 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             conn_cmd::stop,
             conn_cmd::restart,
             conn_cmd::preview_command,
+            oc_cmd::oc_settings,
+            oc_cmd::oc_status,
+            oc_cmd::oc_apply,
+            oc_cmd::oc_disconnect,
             // profiles
             prof_cmd::list_profiles,
             prof_cmd::get_profile,

@@ -11,6 +11,7 @@ import { ShortcutsOverlay } from "@/components/ShortcutsOverlay";
 import { SkipToContent } from "@/components/SkipToContent";
 import { Sidebar } from "@/components/Sidebar";
 import { StatusBar } from "@/components/StatusBar";
+import { useOpenConnectStatus } from "@/hooks/useOpenConnectStatus";
 import { useBoot } from "@/hooks/useBoot";
 import { useDeepLinkRouter } from "@/hooks/useDeepLinkRouter";
 import { useIdleDisconnect } from "@/hooks/useIdleDisconnect";
@@ -28,6 +29,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 export function AppShell() {
+  const openConnect = useOpenConnectStatus();
   useBoot();
   useIdleDisconnect();
   useThemeClass();
@@ -72,12 +74,12 @@ export function AppShell() {
         <main id="main-content" className="min-h-0 flex-1 overflow-auto">
           <div className="mx-auto max-w-6xl px-6 py-8">
             <ErrorBoundary>
-              <Outlet />
+              <Outlet context={openConnect} />
             </ErrorBoundary>
           </div>
         </main>
       </div>
-      <StatusBar />
+      <StatusBar openConnect={openConnect.status} />
       <EulaModal />
       <KillSwitchOverlay />
       <OnboardingModal />

@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Globe,
+  Cable,
   LayoutDashboard,
   ListTree,
   ScrollText,
@@ -19,6 +20,7 @@ const STORAGE_KEY = "sshuttle-sidebar-collapsed";
 
 const links = [
   { to: "/", icon: LayoutDashboard, label: "Dashboard" },
+  ...(!isTauri() || platform() !== "windows" ? [{ to: "/openconnect", icon: Cable, label: "OpenConnect" }] : []),
   { to: "/profiles", icon: ListTree, label: "Profiles" },
   { to: "/logs", icon: ScrollText, label: "Logs" },
   { to: "/dns", icon: Globe, label: "DNS" },
@@ -63,7 +65,7 @@ export function Sidebar() {
             <img src="/icon.svg" width={36} height={36} alt="" className="shrink-0" />
             <div className="flex-1">
               <div className="text-xs font-semibold uppercase tracking-[0.2em] text-ink-500">
-                sshuttle
+                OC Shuttle UI
               </div>
               <div className="text-lg font-semibold text-ink-100 light:text-ink-900">
                 VPN Control

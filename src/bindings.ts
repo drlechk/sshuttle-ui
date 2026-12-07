@@ -51,6 +51,33 @@ async previewCommand(config: SshuttleConfig) : Promise<Result<PreviewArgsOut, st
     else return { status: "error", error: e  as any };
 }
 },
+async ocSettings() : Promise<Result<OcSettings, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("oc_settings") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async ocStatus() : Promise<OcStatus> {
+    return await TAURI_INVOKE("oc_status");
+},
+async ocApply(settings: OcSettings, password: string, second: string, connect: boolean) : Promise<Result<OcSettings, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("oc_apply", { settings, password, second, connect }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async ocDisconnect() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("oc_disconnect") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async listProfiles() : Promise<Result<Profile[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("list_profiles") };
@@ -611,6 +638,9 @@ export type NetworkChangeReason =
  */
 "default_route"
 export type NewProfile = { name: string; tags?: string[]; favorite?: boolean; config: SshuttleConfig }
+export type OcGateway = { endpoint: string; username: string; group: string }
+export type OcSettings = { gateway: OcGateway; remember_password: boolean; remember_second: boolean }
+export type OcStatus = { phase: ConnectionPhase; message: string | null }
 export type PolicyOverrides = { forceKillSwitch: boolean | null; forceDefaultProfileId: string | null; lockTheme: string | null; disableProfileEditing: boolean | null; allowedSubnetsRegex: string | null; sourcePath: string | null }
 export type PreflightArgs = { profileId: string }
 export type PreflightReport = { profileId: string; sshuttlePath: string | null; sshPath: string | null; hostResolved: boolean; resolvedAddresses: string[]; dnsElapsedMs: number; sshBatchProbeOk: boolean; sshBatchProbeDetail: string | null; skippedSshProbe: boolean; skippedReason: string | null }

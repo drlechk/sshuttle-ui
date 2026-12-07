@@ -5,6 +5,7 @@ pub mod connection;
 pub mod diagnostics;
 pub mod dns;
 pub mod logs;
+pub mod openconnect;
 pub mod policy;
 pub mod preflight;
 pub mod profiles;

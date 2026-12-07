@@ -1,19 +1,20 @@
 import { Activity, Cable } from "lucide-react";
 import { Link } from "react-router-dom";
 
+import type { OcStatus } from "@/bindings";
 import { PhaseBadge } from "@/components/PhaseBadge";
 import { formatBytes } from "@/utils/format";
 import { useAppStore } from "@/store/appStore";
 
 /** Bottom strip: always-visible phase + tunnel + live throughput snapshot. */
-export function StatusBar() {
+export function StatusBar({ openConnect }: { openConnect: OcStatus }) {
   const connection = useAppStore((s) => s.connection);
   const stats = useAppStore((s) => s.stats);
 
   const phase = connection?.phase ?? "idle";
   const label =
     connection?.profile_name ??
-    (connection?.profile_id ? "Profile" : "No tunnel");
+    (connection?.profile_id ? "Profile" : "sshuttle");
 
   return (
     <footer className="flex shrink-0 items-center gap-4 border-t border-ink-800 bg-ink-950/95 px-4 py-2 text-xs text-ink-400 light:border-ink-200 light:bg-white">
@@ -24,6 +25,11 @@ export function StatusBar() {
         </span>
         <PhaseBadge phase={phase} compact />
       </div>
+      {openConnect.phase !== "idle" && openConnect.phase !== "disconnected" && (
+        <Link to="/openconnect" className="flex items-center gap-2">
+          OpenConnect <PhaseBadge phase={openConnect.phase} compact />
+        </Link>
+      )}
       <div className="hidden items-center gap-3 sm:flex">
         <span className="inline-flex items-center gap-1">
           <Activity className="size-3 text-emerald-400" />

@@ -110,7 +110,7 @@ export function SudoPasswordDialog({
                       Administrator password required
                     </h2>
                     <p className="mt-1 text-xs text-ink-400">
-                      sshuttle needs root to install firewall/routing rules.
+                      Administrator access is required to configure VPN routing.
                       Your password is sent to{" "}
                       <code className="font-mono text-brand-300">
                         sudo&nbsp;-S&nbsp;-v
