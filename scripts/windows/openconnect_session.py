@@ -65,6 +65,8 @@ def bridge():
                         pass
                 threading.Thread(target=stop_on_eof, daemon=True).start()
                 try:
+                    pid = int(conn.recv_bytes(16))
+                    print(pid, flush=True)
                     while True:
                         sys.stderr.buffer.write(conn.recv_bytes(65536))
                         sys.stderr.buffer.flush()
@@ -137,6 +139,7 @@ def worker(name):
             enter_passwords(console, passwords)
             child = subprocess.Popen([str(oc / "openconnect.exe"), *args], cwd=oc, env=env,
                                      stdin=console, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            conn.send_bytes(str(child.pid).encode("ascii"))
             def stop():
                 try:
                     conn.recv_bytes(4)
@@ -151,11 +154,8 @@ def worker(name):
             threading.Thread(target=stop, daemon=True).start()
             try:
                 for line in child.stdout:
-                    # Only forward diagnostics consumed by the fixed-message UI.
-                    if line.startswith((b"Connected to ", b"Configured as ")) or any(
-                        part in line for part in (b"ertificate verif", b"Failed to connect to",
-                                                  b"Failed to resolve", b"TUN", b"vpnc-script")):
-                        conn.send_bytes(line[:4095].rstrip() + b"\n")
+                    # Rust classifies these messages before displaying or storing them.
+                    conn.send_bytes(line[:4095].rstrip() + b"\n")
                 return child.wait()
             finally:
                 child.stdout.close()

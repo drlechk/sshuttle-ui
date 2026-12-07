@@ -38,7 +38,7 @@ else:
         with subprocess.Popen([sys.executable, "-IB", root / "openconnect_session.py",
                                "--protocol=anyconnect", "--non-inter", "--passwd-on-stdin",
                                "--user", "fixture", "--", endpoint], stdin=subprocess.PIPE,
-                              stderr=subprocess.PIPE) as vpn:
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as vpn:
             try:
                 vpn.stdin.write("synthetic-ü\n123456\n".encode())
                 vpn.stdin.flush()
@@ -48,6 +48,7 @@ else:
             finally:
                 vpn.stdin.close()
                 vpn.wait(timeout=12)
+            assert int(vpn.stdout.read().strip()) > 0, "Worker did not report the VPN process ID"
             assert b"synthetic-" not in vpn.stderr.read()
     print("Bundled OpenConnect version, Windows worker, TLS startup and teardown verified.")
 

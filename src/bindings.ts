@@ -59,6 +59,14 @@ async ocSettings() : Promise<Result<OcSettings[], string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async ocProcesses() : Promise<Result<OcProcess[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("oc_processes") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async ocStatus() : Promise<OcStatus> {
     return await TAURI_INVOKE("oc_status");
 },
@@ -669,6 +677,7 @@ export type NetworkChangeReason =
 "default_route"
 export type NewProfile = { name: string; tags?: string[]; favorite?: boolean; config: SshuttleConfig }
 export type OcGateway = { endpoint: string; username: string; group: string }
+export type OcProcess = { pid: number; managed: boolean }
 export type OcPrompt = { second_required: boolean; request_id: string; name: string; gateway: OcGateway; password: boolean; second: boolean; admin: boolean }
 export type OcSettings = { id: string; name: string; gateway: OcGateway; require_second: boolean | null; remember_password: boolean; remember_second: boolean }
 export type OcStatus = { endpoint_id: string | null; phase: ConnectionPhase; message: string | null }

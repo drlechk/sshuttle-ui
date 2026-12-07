@@ -50,6 +50,8 @@ def bundle_openconnect(arch, bin_dir, work):
     unpack(oc, work)
     openssl = work / "openssl-3.5.10"
     openconnect = work / "openconnect-9.21"
+    subprocess.run(["/usr/bin/patch", "-p1", "-i", str(TAURI.parent / "scripts/macos-openconnect-trust.patch")],
+                   cwd=openconnect, check=True)
     target = "arm64" if arch == "aarch64" else arch
     sdk = subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip()
     env = dict(os.environ, CC="/usr/bin/clang", CFLAGS=f"-O2 -arch {target}",
@@ -63,7 +65,7 @@ def bundle_openconnect(arch, bin_dir, work):
     subprocess.run(["make", jobs, "build_libs"], cwd=openssl, env=env, check=True)
     # Keep OpenSSL on the linker search path. Passing the .a files directly
     # makes Darwin libtool put entire archives inside libopenconnect.a.
-    env.update(OPENSSL_CFLAGS=f"-I{openssl}/include", OPENSSL_LIBS=f"-L{openssl} -lssl -lcrypto -ldl -lz -pthread",
+    env.update(OPENSSL_CFLAGS=f"-I{openssl}/include", OPENSSL_LIBS=f"-L{openssl} -lssl -lcrypto -ldl -lz -pthread -framework Security -framework CoreFoundation",
                ac_cv_func_strchrnul="no")  # Use OpenConnect's fallback on pre-15.4 macOS.
     subprocess.run(["./configure", f"--host={arch}-apple-darwin", "--with-openssl", "--disable-shared", "--enable-static",
                     "--with-system-cafile=/etc/ssl/cert.pem", "--with-vpnc-script=/bin/false",

@@ -1,4 +1,5 @@
 pub(super) mod backup;
+pub(crate) mod diagnostics;
 
 use std::{path::PathBuf, process::Stdio, sync::Arc, time::Duration};
 
@@ -18,7 +19,7 @@ use uuid::Uuid;
 
 use crate::{
     error::{AppError, AppResult},
-    sshuttle::event::ConnectionPhase,
+    sshuttle::event::{ConnectionPhase, LogLevel},
     state::AppState,
     storage::{profiles::ProfileRepo, settings::SettingsRepo, Database},
 };
@@ -184,6 +185,8 @@ pub fn oc_settings(state: State<'_, Arc<AppState>>) -> AppResult<Vec<OcSettings>
 #[derive(Clone, Serialize, specta::Type)]
 pub struct OcStatus {
     #[serde(skip)]
+    managed_pid: Option<u32>,
+    #[serde(skip)]
     transport_peer: Option<std::net::SocketAddr>,
     endpoint_id: Option<String>,
     pub(crate) phase: ConnectionPhase,
@@ -193,6 +196,7 @@ pub struct OcStatus {
 impl Default for OcStatus {
     fn default() -> Self {
         Self {
+            managed_pid: None,
             transport_peer: None,
             endpoint_id: None,
             phase: ConnectionPhase::Idle,
@@ -405,7 +409,7 @@ async fn launch(
         .env("LC_ALL", "C")
         .stdin(Stdio::piped())
         .stderr(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .spawn()?;
     let mut input = child.stdin.take().expect("piped stdin");
     for line in [password, second] {
@@ -416,46 +420,71 @@ async fn launch(
 }
 
 async fn monitor(app: AppHandle, mut child: Child, status: watch::Sender<OcStatus>) {
+    let mut pid_line = String::new();
+    if BufReader::new(child.stdout.take().expect("piped supervisor PID"))
+        .read_line(&mut pid_line)
+        .await
+        .is_ok()
+    {
+        if let Ok(pid) = pid_line.trim().parse::<u32>() {
+            status.send_modify(|s| s.managed_pid = Some(pid));
+            vpn_log(
+                &app,
+                LogLevel::Info,
+                &format!("Started VPN process (PID {pid})."),
+            );
+        }
+    }
     let mut lines = BufReader::new(child.stderr.take().expect("piped stderr")).split(b'\n');
-    let mut failure =
-        "Connection failed. Check the VPN endpoint, credentials and authentication group.";
-    // Gateway messages may contain credentials. Only expose fixed messages.
+    let mut failure = None;
     while let Ok(Some(bytes)) = lines.next_segment().await {
         let line = String::from_utf8_lossy(&bytes);
+        let line = line.trim();
         if let Some(peer) = line
             .strip_prefix("Connected to ")
-            .and_then(|s| s.trim().parse::<std::net::SocketAddr>().ok())
+            .and_then(|s| s.parse().ok())
         {
             status.send_modify(|s| s.transport_peer = Some(peer));
-        } else if line.starts_with("Configured as ") && line.contains(", with SSL") {
+        }
+        if line.starts_with("Configured as ") && line.contains(", with SSL") {
             status.send_modify(|s| {
                 if s.phase == ConnectionPhase::Connecting {
                     s.phase = ConnectionPhase::Connected;
                 }
             });
             let _ = app.emit("openconnect-changed", ());
-        } else if line.contains("certificate verification failed")
-            || line.contains("Certificate verify failed")
-        {
-            failure = "The VPN gateway certificate could not be verified.";
-        } else if line.contains("Failed to resolve") || line.contains("Failed to connect to") {
-            failure = "The VPN gateway could not be reached.";
-        } else if line.starts_with("sudo:") || line.starts_with("UAC:") {
-            failure = "Administrator authentication failed. Connect again to retry.";
-        } else if line.contains("TUN") || line.contains("vpnc-script") {
-            failure = "Could not configure the tunnel. Check OpenConnect and vpnc-script.";
+        }
+        if let Some((level, message)) = diagnostics::classify(line) {
+            vpn_log(&app, level, message);
+            if level == LogLevel::Error && failure.is_none() {
+                failure = Some(message);
+            }
         }
     }
     let result = child.wait().await;
     status.send_modify(|s| {
-        if s.phase == ConnectionPhase::Stopping || result.is_ok_and(|r| r.success()) {
+        s.managed_pid = None;
+        if s.phase == ConnectionPhase::Stopping || result.as_ref().is_ok_and(|r| r.success()) {
             s.phase = ConnectionPhase::Disconnected;
+            vpn_log(&app, LogLevel::Info, "VPN process disconnected.");
         } else {
             s.phase = ConnectionPhase::Failed;
-            s.message = Some(failure.into());
+            let reason = failure.unwrap_or("OpenConnect exited before completing the VPN session.");
+            let message = match result {
+                Ok(exit) => format!("{reason} ({exit})"),
+                Err(_) => format!("{reason} Could not read the process exit status."),
+            };
+            vpn_log(&app, LogLevel::Error, &message);
+            s.message = Some(message);
         }
     });
     let _ = app.emit("openconnect-changed", ());
+}
+
+fn vpn_log(app: &AppHandle, level: LogLevel, message: &str) {
+    app.state::<Arc<AppState>>()
+        .sshuttle
+        .record_log(level, format!("[OpenConnect] {message}"));
 }
 
 fn validate_passwords(password: &str, second: &str) -> AppResult<()> {
@@ -759,7 +788,9 @@ pub async fn ensure_connected(
             "Disconnect the active VPN endpoint before connecting to another.".into(),
         ));
     }
-    executable()?;
+    vpn_log(app, LogLevel::Info, "Preparing VPN connection.");
+    executable()
+        .inspect_err(|_| vpn_log(app, LogLevel::Error, "OpenConnect executable unavailable."))?;
     let state = app.state::<Arc<AppState>>();
     let all = load(&state.db)?;
     let endpoint = lookup(&all, id)?;
@@ -770,6 +801,11 @@ pub async fn ensure_connected(
     let second = endpoint.require_second != Some(false) && (login.second.is_empty() || retry);
     let admin = cfg!(unix) && !super::sudo::sudo_cached().await;
     if password || second || admin {
+        vpn_log(
+            app,
+            LogLevel::Info,
+            "Waiting for VPN login or administrator approval.",
+        );
         let answer = ask(
             app,
             &runtime,
@@ -795,8 +831,17 @@ pub async fn ensure_connected(
     let rx = runtime.status.subscribe();
     {
         let mut session = runtime.session.lock().await;
-        let (child, input) = launch(&endpoint.gateway, &login.password, &login.second).await?;
+        let (child, input) = launch(&endpoint.gateway, &login.password, &login.second)
+            .await
+            .inspect_err(|_| {
+                vpn_log(
+                    app,
+                    LogLevel::Error,
+                    "Could not start the VPN supervisor or send its login input.",
+                );
+            })?;
         runtime.status.send_replace(OcStatus {
+            managed_pid: None,
             transport_peer: None,
             endpoint_id: Some(id.to_owned()),
             phase: ConnectionPhase::Connecting,
@@ -813,6 +858,7 @@ pub async fn ensure_connected(
     match tokio::time::timeout(Duration::from_secs(120), wait_ready(rx, id)).await {
         Ok(result) => result,
         Err(_) => {
+            vpn_log(app, LogLevel::Error, "VPN connection timed out.");
             runtime.stop(app).await?;
             Err(AppError::Other("VPN connection timed out.".into()))
         }
@@ -927,10 +973,11 @@ mod tests {
                [ "$first" = ' pa$\ss ' ] && [ "$second" = '012345' ] || exit 2
                if IFS= read -r extra; then exit 3; fi
                trap 'exit 42' TERM
-               echo ready >&2
+               echo "$$" >&2
                while :; do sleep 0.1; done"#,
             ])
             .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
@@ -938,13 +985,21 @@ mod tests {
         pipe.write_all(b" pa$\\ss \n012345\n").await.unwrap();
         let mut logs = BufReader::new(child.stderr.take().unwrap()).lines();
         let deadline = Duration::from_secs(5);
+        let mut pid_output = BufReader::new(child.stdout.take().unwrap()).lines();
+        let reported = tokio::time::timeout(deadline, pid_output.next_line())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert!(reported.parse::<u32>().unwrap() > 0);
+        // The helper reports the actual VPN child, not sudo or the watcher.
         assert_eq!(
             tokio::time::timeout(deadline, logs.next_line())
                 .await
                 .unwrap()
                 .unwrap()
                 .as_deref(),
-            Some("ready")
+            Some(reported.as_str())
         );
         drop(pipe);
         assert_eq!(

@@ -148,6 +148,8 @@ pub fn run() {
             #[cfg(not(standard_edition))]
             oc_cmd::oc_settings,
             #[cfg(not(standard_edition))]
+            oc_cmd::diagnostics::oc_processes,
+            #[cfg(not(standard_edition))]
             oc_cmd::oc_status,
             #[cfg(not(standard_edition))]
             oc_cmd::oc_runtime,

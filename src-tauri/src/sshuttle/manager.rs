@@ -623,17 +623,7 @@ impl SshuttleManager {
                             } else {
                                 classify(&text, is_stderr)
                             };
-                            let log = LogLine {
-                                level,
-                                line: text.clone(),
-                                timestamp: Utc::now(),
-                            };
-                            self.push_log(log.clone());
-                            self.emit_event(RuntimeEvent::Log {
-                                level: log.level,
-                                line: log.line,
-                                timestamp: log.timestamp,
-                            });
+                            self.record_log(level, text.clone());
                             if signals_connected(&text, is_stderr) {
                                 let cur = self.state.read().phase;
                                 if matches!(
@@ -797,6 +787,20 @@ impl SshuttleManager {
             return Ok(());
         };
         crate::storage::active_session::ActiveSessionRepo::new(&state.db).clear()
+    }
+
+    pub(crate) fn record_log(&self, level: LogLevel, line: String) {
+        let timestamp = Utc::now();
+        self.push_log(LogLine {
+            level,
+            timestamp,
+            line: line.clone(),
+        });
+        self.emit_event(RuntimeEvent::Log {
+            level,
+            timestamp,
+            line,
+        });
     }
 
     fn push_log(&self, log: LogLine) {

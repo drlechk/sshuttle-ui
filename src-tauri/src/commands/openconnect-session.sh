@@ -8,6 +8,7 @@ IFS= read -r password && IFS= read -r second || exit 1
     if [ -n "$second" ]; then printf '%s\n' "$second"; fi
 } | "$@" >&2 &
 vpn=$!
+printf '%s\n' "$vpn"
 unset password second
 exec 3<&0
 (IFS= read -r stop <&3; kill -TERM "$vpn" 2>/dev/null) &

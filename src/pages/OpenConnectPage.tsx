@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import { Cable, Plus } from "lucide-react";
 import { commands, type OcSettings } from "@/bindings";
 import { EndpointEditor, emptyEndpoint } from "@/components/EndpointEditor";
@@ -88,7 +88,8 @@ export function OpenConnectPage() {
       </header>
       {(error || status.message) && (
         <p role="alert" className="text-sm text-red-400">
-          {error || status.message}
+          {error || status.message}{" "}
+          <Link className="underline" to="/logs?source=openconnect">View VPN logs</Link>
         </p>
       )}
       {items.map((item) => {

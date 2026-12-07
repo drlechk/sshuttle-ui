@@ -17,6 +17,10 @@ import {
   Trash2,
 } from "lucide-react";
 import clsx from "clsx";
+import { useSearchParams } from "react-router-dom";
+import { commands, type OcProcess } from "@/bindings";
+import { hasOpenConnect } from "@/edition";
+import { isTauri, unwrap } from "@/services/tauri";
 
 import { logsService } from "@/services/logs";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -49,7 +53,31 @@ export function LogsPage() {
   const clearLiveLogs = useAppStore((s) => s.clearLiveLogs);
   const setLiveLogs = useAppStore((s) => s.setLiveLogs);
 
-  const [filter, setFilter] = useState("");
+  const [params] = useSearchParams();
+  const [filter, setFilter] = useState(hasOpenConnect && params.get("source") === "openconnect" ? "[OpenConnect]" : "");
+  const [processes, setProcesses] = useState<OcProcess[] | null>(null);
+  const [processError, setProcessError] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  useEffect(() => {
+    if (!hasOpenConnect || !isTauri()) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const scan = async () => {
+      try {
+        const rows = await unwrap(commands.ocProcesses());
+        if (active) {
+          setProcesses(rows);
+          setProcessError(false);
+        }
+      } catch {
+        if (active) setProcessError(true);
+      } finally {
+        if (active) timer = setTimeout(scan, 5000);
+      }
+    };
+    void scan();
+    return () => { active = false; clearTimeout(timer); };
+  }, [refreshKey]);
   const deferredFilter = useDeferredValue(filter);
   const [levelMin, setLevelMin] = useState<LogLevel>("debug");
   const [paused, setPaused] = useState(false);
@@ -162,7 +190,7 @@ export function LogsPage() {
             Logs
           </h1>
           <p className="mt-1 text-sm text-ink-400">
-            Live sshuttle stdout/stderr. Buffer: {liveLogs.length.toLocaleString()}{" "}
+            {hasOpenConnect ? "sshuttle output and OpenConnect diagnostics." : "Live sshuttle stdout/stderr."} Buffer: {liveLogs.length.toLocaleString()}{" "}
             line{liveLogs.length === 1 ? "" : "s"}, showing{" "}
             {filtered.length.toLocaleString()}.
           </p>
@@ -202,7 +230,7 @@ export function LogsPage() {
           <button
             type="button"
             className="btn-secondary"
-            onClick={() => void refreshFromProcess()}
+            onClick={() => { void refreshFromProcess(); setRefreshKey((key) => key + 1); }}
           >
             Refresh
           </button>
@@ -224,6 +252,21 @@ export function LogsPage() {
           </button>
         </div>
       </header>
+
+      {hasOpenConnect && isTauri() && (
+        <section className="card space-y-2" aria-label="OpenConnect processes">
+          <h2 className="text-sm font-semibold">OpenConnect processes</h2>
+          {processError ? <p className="text-sm text-amber-400">Could not read the process list.</p>
+            : !processes ? <p className="text-sm text-ink-400">Checking…</p>
+            : processes.length === 0 ? <p className="text-sm text-ink-400">No OpenConnect process is running.</p>
+            : <ul className="space-y-1 text-sm">{processes.map((process) => (
+              <li key={process.pid}>
+                <span className="font-mono">PID {process.pid}</span>
+                {" · "}{process.managed ? "Managed by this app" : "Running outside this app"}
+              </li>
+            ))}</ul>}
+        </section>
+      )}
 
       <div className="card flex flex-wrap items-center gap-4">
         <label className="relative block flex-1 min-w-[200px]">
@@ -325,7 +368,7 @@ export function LogsPage() {
       <ConfirmDialog
         open={clearConfirmOpen}
         title="Clear log buffer?"
-        description="Removes stored log lines from the app database. You cannot undo this."
+        description="Clears the current log buffer."
         confirmLabel="Clear logs"
         variant="danger"
         onCancel={() => setClearConfirmOpen(false)}

@@ -1,0 +1,74 @@
+--- a/openssl.c
++++ b/openssl.c
+@@ -1666,6 +1666,54 @@
+ 	free(chain);
+ }
+ 
++/* Use the active macOS trust policy for the actual TLS peer, including
++ * hostname validation and administrator-managed anchors. */
++#include <Security/Security.h>
++
++static int append_apple_certificate(CFMutableArrayRef chain, X509 *cert)
++{
++	unsigned char *der = NULL;
++	int len = i2d_X509(cert, &der);
++	CFDataRef data = len > 0 ? CFDataCreate(NULL, der, len) : NULL;
++	OPENSSL_free(der);
++	if (!data)
++		return 0;
++	SecCertificateRef entry = SecCertificateCreateWithData(NULL, data);
++	CFRelease(data);
++	if (!entry)
++		return 0;
++	CFArrayAppendValue(chain, entry);
++	CFRelease(entry);
++	return 1;
++}
++
++static int verify_apple_tls_peer(X509_STORE_CTX *ctx, const char *hostname)
++{
++	X509 *leaf = X509_STORE_CTX_get0_cert(ctx);
++	STACK_OF(X509) *intermediates = X509_STORE_CTX_get0_untrusted(ctx);
++	CFMutableArrayRef chain = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
++	CFStringRef host = hostname && *hostname ?
++		CFStringCreateWithCString(NULL, hostname, kCFStringEncodingUTF8) : NULL;
++	SecPolicyRef policy = host ? SecPolicyCreateSSL(true, host) : NULL;
++	SecTrustRef trust = NULL;
++	int valid = 0;
++	if (!chain || !policy || !leaf || !append_apple_certificate(chain, leaf))
++		goto done;
++	for (int i = 0; i < sk_X509_num(intermediates); i++) {
++		X509 *cert = sk_X509_value(intermediates, i);
++		if (X509_cmp(leaf, cert) && !append_apple_certificate(chain, cert))
++			goto done;
++	}
++	if (SecTrustCreateWithCertificates(chain, policy, &trust) == errSecSuccess)
++		valid = SecTrustEvaluateWithError(trust, NULL);
++done:
++	if (trust) CFRelease(trust);
++	if (policy) CFRelease(policy);
++	if (host) CFRelease(host);
++	if (chain) CFRelease(chain);
++	return valid;
++}
++
+ static int ssl_app_verify_callback(X509_STORE_CTX *ctx, void *arg)
+ {
+ 	struct openconnect_info *vpninfo = arg;
+@@ -1696,7 +1744,15 @@
+ 	if (param)
+ 		X509_VERIFY_PARAM_set_flags(param, X509_V_FLAG_PARTIAL_CHAIN);
+ #endif
+-	if (!X509_verify_cert(ctx)) {
++	if (!vpninfo->no_system_trust && !vpninfo->cafile) {
++		const char *host = vpninfo->sni && vpninfo->sni[0] ? vpninfo->sni : vpninfo->hostname;
++		if (verify_apple_tls_peer(ctx, host)) {
++			X509_STORE_CTX_set_error(ctx, X509_V_OK);
++			return 1;
++		}
++		X509_STORE_CTX_set_error(ctx, X509_V_ERR_CERT_REJECTED);
++		err_string = _("macOS rejected the gateway certificate for this hostname");
++	} else if (X509_verify_cert(ctx) != 1) {
+ 		err_string = X509_verify_cert_error_string(X509_STORE_CTX_get_error(ctx));
+ 	} else {
+ 		if (vpninfo->sni && vpninfo->sni[0]) {
