@@ -1,5 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { platform } from "@tauri-apps/plugin-os";
 import toast from "react-hot-toast";
 import {
   CheckCircle2,
@@ -72,6 +73,7 @@ function compareProfiles(a: Profile, b: Profile, key: SortKey): number {
 }
 
 export function ProfilesPage() {
+  const isMac = isTauri() ? platform() === "macos" : navigator.platform.startsWith("Mac");
   const connectProfile = useProfileConnect();
   const profiles = useAppStore((s) => s.profiles);
   const loadProfiles = useAppStore((s) => s.loadProfiles);
@@ -299,7 +301,7 @@ export function ProfilesPage() {
           <p className="mt-1 text-sm text-ink-400">
             Saved sshuttle endpoints, routing, and SSH options. Press{" "}
             <kbd className="rounded border border-ink-700 bg-ink-900 px-1.5 py-0.5 font-mono text-[10px] light:border-ink-300 light:bg-ink-50">
-              ⌘K
+              {isMac ? "⌘K" : "Ctrl+K"}
             </kbd>{" "}
             for quick-connect.
           </p>
