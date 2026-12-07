@@ -187,7 +187,7 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.prepare.result == 'success' &&
           (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
-    runs-on: ${{ needs.prepare.outputs.verify_macos == 'true' && 'macos-15' || 'ubuntu-latest' }}
+    runs-on: ${{ needs.prepare.outputs.verify_macos == 'true' && 'macos-15-intel' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v6
       - name: Verify both macOS release downloads
