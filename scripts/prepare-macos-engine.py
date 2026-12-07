@@ -61,7 +61,11 @@ def bundle_openconnect(arch, bin_dir, work):
                     "no-shared", "no-module", "no-tests", "no-autoload-config",
                     "--openssldir=/etc/ssl"], cwd=openssl, env=env, check=True)
     subprocess.run(["make", jobs, "build_libs"], cwd=openssl, env=env, check=True)
-    subprocess.run(["./configure", f"--host={arch}-apple-darwin", f"--with-openssl={openssl}",
+    # Keep OpenSSL on the linker search path. Passing the .a files directly
+    # makes Darwin libtool put entire archives inside libopenconnect.a.
+    env.update(OPENSSL_CFLAGS=f"-I{openssl}/include", OPENSSL_LIBS=f"-L{openssl} -lssl -lcrypto -ldl -lz -pthread",
+               ac_cv_func_strchrnul="no")  # Use OpenConnect's fallback on pre-15.4 macOS.
+    subprocess.run(["./configure", f"--host={arch}-apple-darwin", "--with-openssl", "--disable-shared", "--enable-static",
                     "--with-system-cafile=/etc/ssl/cert.pem", "--with-vpnc-script=/bin/false",
                     "--disable-nls", "--without-lz4", "--without-libproxy", "--without-stoken",
                     "--without-libpskc", "--without-libpcsclite", "--without-gssapi", "--with-builtin-json"],
