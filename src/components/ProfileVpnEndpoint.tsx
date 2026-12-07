@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { commands, type OcSettings } from "@/bindings";
 import { EndpointEditor, emptyEndpoint } from "@/components/EndpointEditor";
-import { isTauri, isWindowsDesktop, unwrap } from "@/services/tauri";
+import { isTauri, unwrap } from "@/services/tauri";
 import { toastError } from "@/utils/toastError";
 
 interface Props {
@@ -19,7 +19,7 @@ export function ProfileVpnEndpoint({
   const [items, setItems] = useState<OcSettings[]>([]);
   const [editing, setEditing] = useState<OcSettings | null>(null);
   useEffect(() => {
-    if (isTauri() && !isWindowsDesktop()) {
+    if (isTauri()) {
       void unwrap(commands.ocSettings()).then(setItems).catch(toastError);
     }
   }, []);
@@ -72,26 +72,24 @@ export function ProfileVpnEndpoint({
           />
         </>
       ) : (
-        !isWindowsDesktop() && (
-          <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
+          <button
+            className="btn-secondary"
+            type="button"
+            onClick={() => edit(emptyEndpoint)}
+          >
+            New endpoint
+          </button>
+          {current && (
             <button
-              className="btn-secondary"
+              className="btn-ghost"
               type="button"
-              onClick={() => edit(emptyEndpoint)}
+              onClick={() => edit(current)}
             >
-              New endpoint
+              Edit endpoint
             </button>
-            {current && (
-              <button
-                className="btn-ghost"
-                type="button"
-                onClick={() => edit(current)}
-              >
-                Edit endpoint
-              </button>
-            )}
-          </div>
-        )
+          )}
+        </div>
       )}
     </section>
   );

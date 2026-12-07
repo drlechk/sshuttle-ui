@@ -1,6 +1,9 @@
 # OC Shuttle UI
 
-On macOS and Linux, the **OpenConnect** sidebar entry connects to a Cisco AnyConnect gateway using its password and second-password login form. Install OpenConnect and its vpnc-script first. On macOS use `brew install openconnect`. On Debian or Ubuntu use `sudo apt install openconnect vpnc-scripts`.
+The **OpenConnect** sidebar entry connects to a Cisco AnyConnect gateway using its password and optional second factor. The macOS application and Windows x64 installer include OpenConnect 9.21 and its routing script. Windows also includes Wintun and requests UAC approval when connecting. Linux uses your distribution's OpenConnect and vpnc-script packages. With an AppImage on Debian or Ubuntu, install them with `sudo apt install openconnect vpnc-scripts sshuttle`. The tray shows the VPN state and the version reported by the selected executable. **About** also lists the runtime and its source.
+
+SSH Profiles keep editable include and exclude routes. When starting a direct tunnel, the app reads the effective hostname and port from OpenSSH and adds a temporary exception for that transport. Other TCP services on the same host follow the profile's routing rules. A whole-host exclusion in an existing profile still bypasses every port. Packet-filter rules are applied at connection time and removed when SSH disconnects.
+
 
 Create a named gateway under **OpenConnect → Add endpoint**, or use **New endpoint** in the OpenConnect section of the profile editor. Enter its HTTPS address, username and optional authentication group. Enable the second-password field for gateways that use 2FA. Reusable credentials can be saved separately in the OS keychain. Leave the second password unsaved for rotating codes.
 

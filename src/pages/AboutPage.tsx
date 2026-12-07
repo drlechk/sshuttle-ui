@@ -1,3 +1,5 @@
+import { useOutletContext } from "react-router-dom";
+import type { useOpenConnectStatus } from "@/hooks/useOpenConnectStatus";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 
@@ -7,6 +9,7 @@ import { systemService } from "@/services/system";
 import { toastError } from "@/utils/toastError";
 
 export function AboutPage() {
+  const { runtime } = useOutletContext<ReturnType<typeof useOpenConnectStatus>>();
   const [env, setEnv] = useState<EnvironmentReport | null>(null);
   const [versionBusy, setVersionBusy] = useState(true);
   const [version, setVersion] = useState<Awaited<
@@ -109,6 +112,10 @@ export function AboutPage() {
               <dd className="font-mono text-ink-100">
                 {version.tauriVersion}
               </dd>
+            </div>
+            <div>
+              <dt className="text-ink-500">OpenConnect runtime</dt>
+              <dd className="font-mono text-ink-100">{runtime ?? "—"}</dd>
             </div>
             {env && (
               <>

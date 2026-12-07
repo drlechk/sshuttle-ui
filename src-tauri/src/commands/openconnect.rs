@@ -1,6 +1,6 @@
 pub(super) mod backup;
 
-use std::{path::Path, process::Stdio, sync::Arc, time::Duration};
+use std::{path::PathBuf, process::Stdio, sync::Arc, time::Duration};
 
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,7 @@ use crate::{
 
 const SETTINGS: &str = "openconnect";
 const SECRET: &str = "openconnect-login";
+#[cfg(unix)]
 const SUPERVISOR: &str = include_str!("openconnect-session.sh");
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -185,7 +186,7 @@ pub struct OcStatus {
     #[serde(skip)]
     transport_peer: Option<std::net::SocketAddr>,
     endpoint_id: Option<String>,
-    phase: ConnectionPhase,
+    pub(crate) phase: ConnectionPhase,
     message: Option<String>,
 }
 
@@ -249,6 +250,10 @@ impl Default for OpenConnect {
 }
 
 impl OpenConnect {
+    pub(crate) fn subscribe(&self) -> watch::Receiver<OcStatus> {
+        self.status.subscribe()
+    }
+
     pub async fn stop(&self, app: &AppHandle) -> AppResult<()> {
         self.pending.write().take();
         let mut session = self.session.lock().await;
@@ -286,26 +291,72 @@ pub async fn oc_disconnect(app: AppHandle, runtime: State<'_, OpenConnect>) -> A
     runtime.stop(&app).await
 }
 
-fn executable() -> AppResult<&'static Path> {
-    // This executable runs with administrator privileges. Avoid resolving it
-    // through the working directory or a user-supplied PATH.
+fn bundled_executable() -> Option<PathBuf> {
+    let dir = crate::sshuttle::resolver::bundled_bin_dir()?;
+    Some(if cfg!(windows) {
+        dir.join("openconnect/openconnect.exe")
+    } else {
+        dir.join("openconnect")
+    })
+}
+
+fn executable() -> AppResult<PathBuf> {
+    if let Some(path) = bundled_executable() {
+        if path.is_file() {
+            return Ok(path);
+        }
+        return Err(AppError::Other(
+            "The bundled OpenConnect runtime is missing. Reinstall OC Shuttle UI.".into(),
+        ));
+    }
+    // Never use PATH or the working directory to select a privileged executable.
     [
-        "/opt/homebrew/bin/openconnect",
-        "/usr/local/bin/openconnect",
         "/usr/sbin/openconnect",
         "/usr/bin/openconnect",
+        "/opt/homebrew/bin/openconnect",
+        "/usr/local/bin/openconnect",
         "/usr/local/sbin/openconnect",
         "/opt/local/sbin/openconnect",
         "/opt/local/bin/openconnect",
     ]
     .into_iter()
-    .map(Path::new)
+    .map(PathBuf::from)
     .find(|p| p.is_file())
-    .ok_or_else(|| {
-        AppError::Other(
-            "Install OpenConnect and vpnc-script. On macOS use brew install openconnect.".into(),
-        )
-    })
+    .ok_or_else(|| AppError::Other("Install OpenConnect and vpnc-script.".into()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn oc_runtime() -> String {
+    let Ok(path) = executable() else {
+        return "Not installed".into();
+    };
+    let source = if bundled_executable().as_ref() == Some(&path) {
+        "bundled"
+    } else {
+        "system"
+    };
+    let mut cmd = Command::new(&path);
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000);
+    let probe = cmd
+        .arg("--version")
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .kill_on_drop(true)
+        .output();
+    if let Ok(Ok(out)) = tokio::time::timeout(Duration::from_secs(3), probe).await {
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        if let Some(v) = stdout
+            .lines()
+            .find_map(|line| line.strip_prefix("OpenConnect version "))
+        {
+            if out.status.success() && !v.trim().is_empty() {
+                return format!("{} ({source})", v.trim());
+            }
+        }
+    }
+    format!("Version unavailable ({source})")
 }
 
 async fn launch(
@@ -313,16 +364,37 @@ async fn launch(
     password: &str,
     second: &str,
 ) -> AppResult<(Child, ChildStdin)> {
-    let mut cmd = Command::new("/usr/bin/sudo");
-    cmd.args(["-n", "--", "/bin/sh", "-c", SUPERVISOR, "oc-session"])
-        .arg(executable()?)
-        .args([
-            "--protocol=anyconnect",
-            "--non-inter",
-            "--passwd-on-stdin",
-            "--user",
-        ])
-        .arg(&gateway.username);
+    #[cfg(unix)]
+    let mut cmd = {
+        let path = executable()?;
+        let mut cmd = Command::new("/usr/bin/sudo");
+        cmd.args(["-n", "--", "/bin/sh", "-c", SUPERVISOR, "oc-session"])
+            .arg(&path);
+        if bundled_executable().as_ref() == Some(&path) {
+            // OpenConnect invokes this option through /bin/sh.
+            let script = path.with_file_name("vpnc-script");
+            cmd.arg("--script")
+                .arg(shell_escape::unix::escape(script.to_string_lossy()).as_ref());
+        }
+        cmd
+    };
+    #[cfg(windows)]
+    let mut cmd = {
+        let dir = crate::sshuttle::resolver::bundled_bin_dir()
+            .ok_or_else(|| AppError::Other("Missing Windows runtime.".into()))?;
+        let mut cmd = Command::new(dir.join("python.exe"));
+        cmd.creation_flags(0x08000000)
+            .arg("-IB")
+            .arg(dir.join("openconnect_session.py"));
+        cmd
+    };
+    cmd.args([
+        "--protocol=anyconnect",
+        "--non-inter",
+        "--passwd-on-stdin",
+        "--user",
+    ])
+    .arg(&gateway.username);
     if !gateway.group.is_empty() {
         cmd.arg("--authgroup").arg(&gateway.group);
     }
@@ -367,7 +439,7 @@ async fn monitor(app: AppHandle, mut child: Child, status: watch::Sender<OcStatu
             failure = "The VPN gateway certificate could not be verified.";
         } else if line.contains("Failed to resolve") || line.contains("Failed to connect to") {
             failure = "The VPN gateway could not be reached.";
-        } else if line.starts_with("sudo:") {
+        } else if line.starts_with("sudo:") || line.starts_with("UAC:") {
             failure = "Administrator authentication failed. Connect again to retry.";
         } else if line.contains("TUN") || line.contains("vpnc-script") {
             failure = "Could not configure the tunnel. Check OpenConnect and vpnc-script.";
@@ -645,11 +717,6 @@ pub async fn ensure_connected(
     ssh_sudo: bool,
     host: PromptHost,
 ) -> AppResult<Option<std::net::SocketAddr>> {
-    if !cfg!(any(target_os = "linux", target_os = "macos")) {
-        return Err(AppError::Invalid(
-            "OpenConnect is supported on macOS and Linux.".into(),
-        ));
-    }
     let runtime = app.state::<OpenConnect>();
     let observed = runtime.status.subscribe();
     let joining = {
@@ -695,7 +762,7 @@ pub async fn ensure_connected(
         status.endpoint_id.as_deref() == Some(id) && status.phase == ConnectionPhase::Failed;
     let password = login.password.is_empty() || retry;
     let second = endpoint.require_second != Some(false) && (login.second.is_empty() || retry);
-    let admin = !super::sudo::sudo_cached().await;
+    let admin = cfg!(unix) && !super::sudo::sudo_cached().await;
     if password || second || admin {
         let answer = ask(
             app,

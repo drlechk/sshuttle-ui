@@ -41,6 +41,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             conn_cmd::preview_command,
             oc_cmd::oc_settings,
             oc_cmd::oc_status,
+            oc_cmd::oc_runtime,
             oc_cmd::oc_save,
             oc_cmd::oc_delete,
             oc_cmd::oc_pending,

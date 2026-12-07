@@ -32,6 +32,67 @@ async fn sudo_creds_cached() -> bool {
     matches!(status, Ok(s) if s.success())
 }
 
+/// Ask the same SSH client used by the tunnel to expand Host aliases, ports
+/// and Match rules. Only a direct transport can be excluded this way.
+async fn ssh_transport_exclusion(config: &SshuttleConfig) -> Option<String> {
+    let binary = super::resolver::find_in_known_dirs("ssh")?;
+    let mut cmd = Command::new(binary);
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000);
+    cmd.arg("-G");
+    if let Some(port) = config.port {
+        cmd.arg("-p").arg(port.to_string());
+    }
+    if !config.username.trim().is_empty() {
+        cmd.arg("-l").arg(config.username.trim());
+    }
+    cmd.args(config.ssh_options())
+        .arg("--")
+        .arg(config.host.trim())
+        .env("PATH", super::resolver::extended_path())
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    let out = tokio::time::timeout(Duration::from_secs(3), cmd.output())
+        .await
+        .ok()?
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    direct_transport(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn direct_transport(settings: &str) -> Option<String> {
+    let mut hostname = None;
+    let mut port = None;
+    for line in settings.lines() {
+        let Some((key, value)) = line.split_once(' ') else {
+            continue;
+        };
+        match key {
+            "proxycommand" | "proxyjump" if !value.eq_ignore_ascii_case("none") => return None,
+            "hostname" => hostname = Some(value),
+            "port" => port = value.parse::<u16>().ok().filter(|p| *p > 0),
+            _ => {}
+        }
+    }
+    let host = hostname?.trim_start_matches('[').trim_end_matches(']');
+    let port = port?;
+    if let Ok(ip) = host.parse::<std::net::Ipv6Addr>() {
+        return Some(format!("[{ip}]:{port}"));
+    }
+    if host.is_empty()
+        || host.starts_with('-')
+        || !host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+    {
+        return None;
+    }
+    Some(format!("{host}:{port}"))
+}
+
 const MAX_LOG_BUFFER: usize = 5_000;
 
 /// Information about the active connection (or last attempted one).
@@ -202,6 +263,14 @@ impl SshuttleManager {
                 if !config.exclude_subnets.contains(&exclusion) {
                     config.to_mut().exclude_subnets.push(exclusion);
                 }
+            }
+        }
+
+        // Upstream otherwise exempts the entire SSH host, including its web services.
+        // Keep this derived rule out of stored profiles and exports.
+        if let Some(rule) = ssh_transport_exclusion(&config).await {
+            if !config.exclude_subnets.contains(&rule) {
+                config.to_mut().exclude_subnets.push(rule);
             }
         }
 
@@ -834,5 +903,29 @@ mod tests {
         }
         assert!(key_permission_hint("user@host: Permission denied (publickey).").is_none());
         assert!(key_permission_hint("Host key verification failed.").is_none());
+    }
+}
+
+#[cfg(test)]
+mod transport_tests {
+    use super::*;
+    #[test]
+    fn only_direct_ssh_ports_bypass_the_tunnel() {
+        assert_eq!(
+            direct_transport("hostname ssh.example.org\nport 2222\n").as_deref(),
+            Some("ssh.example.org:2222")
+        );
+        assert_eq!(
+            direct_transport("port 22\nhostname ::1\n").as_deref(),
+            Some("[::1]:22")
+        );
+        assert_eq!(
+            direct_transport("hostname alias\nport 22\nproxyjump bastion\n"),
+            None
+        );
+        assert_eq!(
+            direct_transport("proxycommand ssh -W %h:%p jump\nhostname alias\nport 22"),
+            None
+        );
     }
 }

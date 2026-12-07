@@ -117,7 +117,36 @@ pub fn install_tray(app: &AppHandle) -> AppResult<()> {
             }
         })
         .build(app)?;
+    // Keep this permanent row live even when the main webview is suspended.
+    let vpn_item = menu.items["tray://vpn_status"]
+        .as_menuitem()
+        .unwrap()
+        .clone();
     app.manage(Mutex::new(menu));
+    if let Some(runtime) = app.try_state::<crate::commands::openconnect::OpenConnect>() {
+        let mut status = runtime.subscribe();
+        tauri::async_runtime::spawn(async move {
+            use crate::sshuttle::event::ConnectionPhase::*;
+            let version = crate::commands::openconnect::oc_runtime().await;
+            loop {
+                let phase = match status.borrow_and_update().phase {
+                    Idle | Disconnected => "disconnected",
+                    Starting | Connecting => "connecting",
+                    Connected => "connected",
+                    Reconnecting => "reconnecting",
+                    Stopping => "disconnecting",
+                    Failed => "failed",
+                };
+                if vpn_item
+                    .set_text(format!("OpenConnect VPN · {phase} · {version}"))
+                    .is_err()
+                    || status.changed().await.is_err()
+                {
+                    break;
+                }
+            }
+        });
+    }
 
     Ok(())
 }
@@ -229,6 +258,12 @@ fn menu_rows(state: &TrayState) -> Vec<Row> {
     if state.phase == "connected" {
         rows.push(Row::item("tray://stats", format_stats(state), false));
     }
+    // The OpenConnect status receiver updates this item's native title.
+    rows.push(Row::item(
+        "tray://vpn_status",
+        "OpenConnect VPN · disconnected",
+        false,
+    ));
     rows.push(Row::separator("actions-separator"));
     let stopping = state.phase == "stopping";
     let active = matches!(
@@ -287,9 +322,9 @@ fn format_header(state: &TrayState) -> String {
         _ => "○",
     };
     if name.is_empty() {
-        format!("{dot}  sshuttle UI · {phase}")
+        format!("{dot}  SSH · {phase}")
     } else {
-        format!("{dot}  {name} · {phase}")
+        format!("{dot}  SSH · {name} · {phase}")
     }
 }
 

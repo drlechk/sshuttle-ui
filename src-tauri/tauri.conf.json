@@ -57,7 +57,10 @@
     },
     "linux": {
       "deb": {
-        "depends": ["sshuttle"]
+        "depends": ["sshuttle", "openconnect", "vpnc-scripts"]
+      },
+      "rpm": {
+        "depends": ["sshuttle", "openconnect", "vpnc-script"]
       },
       "appimage": {
         "bundleMediaFramework": false

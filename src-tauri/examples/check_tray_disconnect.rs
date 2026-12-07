@@ -45,6 +45,7 @@ fn main() {
             secrets: SecretStore::new(),
             policy: Default::default(),
         }));
+        app.manage(sshuttle_ui_lib::commands::openconnect::OpenConnect::default());
         install_tray(&handle)?;
         tauri::async_runtime::block_on(manager.start(
             &SshuttleConfig { host: "localhost".into(), ..Default::default() },
@@ -86,9 +87,17 @@ fn main() {
         })?;
 
         tauri::async_runtime::spawn(async move {
+            let version = sshuttle_ui_lib::commands::openconnect::oc_runtime().await;
+            let vpn_title = format!("OpenConnect VPN · disconnected · {version}");
             for _ in 0..100 {
                 if manager.state().phase == ConnectionPhase::Disconnected {
-                    println!("PASS: native Disconnect survived 20 stats updates and stopped the child.");
+                    let title = vpn_title.clone();
+                    let visible = tray.with_inner_tray_icon(move |icon| {
+                        let menu = icon.ns_status_item().unwrap().menu(MainThreadMarker::new().unwrap()).unwrap();
+                        menu.itemWithTitle(&NSString::from_str(&title)).is_some()
+                    }).unwrap();
+                    assert!(visible, "missing native VPN status/version row");
+                    println!("PASS: native VPN status and version visible, Disconnect stopped the child.");
                     handle.exit(0);
                     return;
                 }

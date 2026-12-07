@@ -26,7 +26,7 @@ class ShellExecuteInfo(ctypes.Structure):
     ]
 
 
-def start_firewall(port, token, verbosity):
+def start_worker(script, args):
     info = ShellExecuteInfo()
     info.cbSize = ctypes.sizeof(info)
     info.fMask = 0x40 | 0x100  # SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC
@@ -34,7 +34,7 @@ def start_firewall(port, token, verbosity):
     info.lpFile = sys.executable
     info.lpDirectory = str(ROOT)
     info.lpParameters = subprocess.list2cmdline([
-        "-IB", str(ROOT / "firewall_worker.py"), str(port), token, str(verbosity)])
+        "-IB", str(ROOT / script), *args])
     execute = ctypes.WinDLL("shell32", use_last_error=True).ShellExecuteExW
     execute.argtypes = [ctypes.POINTER(ShellExecuteInfo)]
     execute.restype = w.BOOL
@@ -72,7 +72,7 @@ def bridge():
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         listener.bind(("127.0.0.1", 0))
         listener.listen(2)
-        process = start_firewall(listener.getsockname()[1], token, verbosity)
+        process = start_worker("firewall_worker.py", [str(listener.getsockname()[1]), token, str(verbosity)])
         try:
             with accept_worker(listener, process, token) as sock:
                 def upstream():

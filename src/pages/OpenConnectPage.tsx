@@ -9,7 +9,7 @@ import type { useOpenConnectStatus } from "@/hooks/useOpenConnectStatus";
 import { isTauri, unwrap } from "@/services/tauri";
 
 export function OpenConnectPage() {
-  const { status, refresh } =
+  const { status, refresh, runtime } =
     useOutletContext<ReturnType<typeof useOpenConnectStatus>>();
   const [items, setItems] = useState<OcSettings[]>([]);
   const [editing, setEditing] = useState<OcSettings | null>(null);
@@ -71,7 +71,7 @@ export function OpenConnectPage() {
         <div>
           <h1 className="text-2xl font-semibold">OpenConnect</h1>
           <p className="mt-1 text-sm text-ink-400">
-            Cisco AnyConnect VPN endpoints
+            Cisco AnyConnect VPN endpoints{runtime && ` · ${runtime}`}
           </p>
         </div>
         <button

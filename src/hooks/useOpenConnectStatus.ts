@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { commands, type OcStatus } from "@/bindings";
-import { isTauri, isWindowsDesktop, onTauri } from "@/services/tauri";
+import { isTauri, onTauri } from "@/services/tauri";
 
 export function useOpenConnectStatus() {
   const [status, setStatus] = useState<OcStatus>({
@@ -9,15 +9,19 @@ export function useOpenConnectStatus() {
     endpoint_id: null,
     message: null,
   });
+  const [runtime, setRuntime] = useState<string | null>(null);
+  useEffect(() => {
+    if (isTauri()) void commands.ocRuntime().then(setRuntime).catch(() => setRuntime("Version unavailable"));
+  }, []);
   const sequence = useRef(0);
   const refresh = useCallback(async () => {
-    if (!isTauri() || isWindowsDesktop()) return;
+    if (!isTauri()) return;
     const request = ++sequence.current;
     const next = await commands.ocStatus();
     if (request === sequence.current) setStatus(next);
   }, []);
   useEffect(() => {
-    if (!isTauri() || isWindowsDesktop()) return;
+    if (!isTauri()) return;
     let live = true;
     const update = () => {
       if (live) void refresh().catch(() => {});
@@ -29,5 +33,5 @@ export function useOpenConnectStatus() {
       void listener.then((unlisten) => unlisten());
     };
   }, [refresh]);
-  return { status, refresh };
+  return { status, refresh, runtime };
 }

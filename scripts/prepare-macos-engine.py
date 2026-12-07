@@ -34,6 +34,51 @@ def unpack(archive, directory):
     subprocess.run(["/usr/bin/tar", "-xzf", archive, "-C", directory], check=True)
 
 
+def bundle_openconnect(arch, bin_dir, work):
+    # Build both architectures from the same sources. Only Apple system
+    # libraries may appear in the final executable's load commands.
+    oc = fetch("openconnect-9.21.tar.gz",
+               "https://www.infradead.org/openconnect/download/openconnect-9.21.tar.gz",
+               "5b32369467db6e5f317aa1ed12cfcbb81ed00bdbc765450b6bfcbdc300944a58")
+    tls = fetch("openssl-3.5.10.tar.gz",
+                "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+                "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03")
+    script = fetch("vpnc-script-ce9e961b",
+                   "https://gitlab.com/openconnect/vpnc-scripts/-/raw/ce9e961bd0f6b867e1c7c35f78f6fb973f6ff101/vpnc-script",
+                   "f0c4d936a382f07711263242699b5e2d85d1ace37136bb78785d352997c17742")
+    unpack(tls, work)
+    unpack(oc, work)
+    openssl = work / "openssl-3.5.10"
+    openconnect = work / "openconnect-9.21"
+    target = "arm64" if arch == "aarch64" else arch
+    sdk = subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip()
+    env = dict(os.environ, CC="/usr/bin/clang", CFLAGS=f"-O2 -arch {target}",
+               MACOSX_DEPLOYMENT_TARGET="11.0" if target == "arm64" else "10.15",
+               PKG_CONFIG_LIBDIR="/var/empty", PKG_CONFIG_PATH="",
+               LIBXML2_CFLAGS=f"-I{sdk}/usr/include/libxml2", LIBXML2_LIBS="-lxml2")
+    jobs = f"-j{min(os.cpu_count() or 2, 12)}"
+    subprocess.run(["/usr/bin/perl", "./Configure", f"darwin64-{target}-cc",
+                    "no-shared", "no-module", "no-tests", "no-autoload-config",
+                    "--openssldir=/etc/ssl"], cwd=openssl, env=env, check=True)
+    subprocess.run(["make", jobs, "build_libs"], cwd=openssl, env=env, check=True)
+    subprocess.run(["./configure", f"--host={arch}-apple-darwin", f"--with-openssl={openssl}",
+                    "--with-system-cafile=/etc/ssl/cert.pem", "--with-vpnc-script=/bin/false",
+                    "--disable-nls", "--without-lz4", "--without-libproxy", "--without-stoken",
+                    "--without-libpskc", "--without-libpcsclite", "--without-gssapi", "--with-builtin-json"],
+                   cwd=openconnect, env=env, check=True)
+    subprocess.run(["make", jobs, "openconnect"], cwd=openconnect, env=env, check=True)
+    binary = bin_dir / "openconnect"
+    shutil.copy2(openconnect / "openconnect", binary)
+    subprocess.run(["lipo", binary, "-verify_arch", target], check=True)
+    linked = subprocess.check_output(["otool", "-L", binary], text=True).splitlines()[1:]
+    if any(not line.strip().startswith(("/usr/lib/", "/System/Library/")) for line in linked):
+        raise ValueError(f"OpenConnect contains a non-system dependency: {linked}")
+    shutil.copyfile(script, bin_dir / "vpnc-script")
+    (bin_dir / "vpnc-script").chmod(0o755)
+    shutil.copyfile(openconnect / "COPYING.LGPL", bin_dir.parent / "OpenConnect-LICENSE")
+    shutil.copyfile(openssl / "LICENSE.txt", bin_dir.parent / "OpenSSL-LICENSE")
+
+
 def build_runtime(arch, sshuttle, sshpass, work):
     name = f"cpython-{PYTHON}+{RELEASE}-{arch}-apple-darwin-install_only_stripped.tar.gz"
     python = fetch(name, f"https://github.com/astral-sh/python-build-standalone/releases/download/{RELEASE}/{name}",
@@ -91,6 +136,7 @@ exec "${0%/*}/python3.13" -IB -c 'import sys; sys.argv.pop(0); from sshuttle.cmd
         shutil.copy2(archive, runtime)
     for binary in ["python3.13", "sshpass"]:
         subprocess.run(["lipo", bin_dir / binary, "-verify_arch", darwin_arch], check=True)
+    bundle_openconnect(arch, bin_dir, work)
     return runtime
 
 

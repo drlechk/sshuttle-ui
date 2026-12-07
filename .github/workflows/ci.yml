@@ -65,6 +65,11 @@ jobs:
           mkdir -p dist
           test -f dist/index.html || printf '<!doctype html>\n' > dist/index.html
 
+      - name: Linux subnet routing and SSH port exclusions
+        run: |
+          sudo apt-get install -y sshuttle nftables iptables
+          sudo unshare --net /usr/bin/python3 scripts/check-linux-routing.py
+
       - name: Rustfmt
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 

@@ -357,7 +357,7 @@ export function ProfilesPage() {
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
-        <label className="block space-y-1">
+        <label className="grid gap-2">
           <span className="label">Sort by</span>
           <select
             className="input"

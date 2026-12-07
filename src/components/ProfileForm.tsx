@@ -245,13 +245,11 @@ export function ProfileForm({
         )}
       </section>
 
-      {(!isWindowsDesktop() || cfg.vpnEndpointId) && (
-        <ProfileVpnEndpoint
-          selected={cfg.vpnEndpointId}
-          onSelect={(id) => updateCfg({ vpnEndpointId: id })}
-          onEditingChange={setEditingEndpoint}
-        />
-      )}
+      <ProfileVpnEndpoint
+        selected={cfg.vpnEndpointId}
+        onSelect={(id) => updateCfg({ vpnEndpointId: id })}
+        onEditingChange={setEditingEndpoint}
+      />
 
       {mode === "create" && (
         <section className="card space-y-3">
@@ -513,15 +511,10 @@ export function ProfileForm({
             }
           />
         </label>
-        {isWindowsDesktop() && (
-          <p className="text-xs text-ink-500">
-            To reach a web service on the SSH host through the tunnel, include its
-            subnet and exclude only its SSH port. For example, use{" "}
-            <code className="font-mono">{cfg.host.trim() || "192.0.2.1"}:{cfg.port ?? 22}</code>{" "}
-            for a direct IPv4 connection. Use the actual SSH port from your SSH configuration.
-            A whole-host exclusion bypasses every port.
-          </p>
-        )}
+        <p className="text-xs text-ink-500">
+          For direct SSH connections the app excludes the SSH transport port automatically.
+          Excluding an entire host here sends all its ports outside the SSH tunnel.
+        </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex items-center gap-2 text-sm text-ink-300">
             <input

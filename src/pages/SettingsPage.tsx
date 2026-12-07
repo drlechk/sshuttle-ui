@@ -329,7 +329,7 @@ export function SettingsPage() {
           <div className="space-y-8">
             <section className="card space-y-6">
               <h2 className="text-sm font-semibold text-ink-200">Appearance</h2>
-              <label className="block space-y-1">
+              <label className="grid max-w-xs gap-2">
                 <span className="label">Theme</span>
                 <select
                   className="input max-w-xs"

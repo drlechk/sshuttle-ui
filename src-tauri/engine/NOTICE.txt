@@ -6,3 +6,12 @@ The Python license is included in lib/python3.13/LICENSE.txt.
 https://github.com/sshuttle/sshuttle
 https://sourceforge.net/projects/sshpass/
 https://github.com/astral-sh/python-build-standalone
+
+OC Shuttle UI includes OpenConnect 9.21 (LGPL-2.1-or-later), OpenSSL 3.5.10
+(Apache-2.0) and vpnc-script (GPL-2.0-or-later). Build inputs and checksums
+are recorded in scripts/prepare-macos-engine.py. The app supplies vpnc-script
+with --script when starting the bundled OpenConnect executable.
+
+https://www.infradead.org/openconnect/download/openconnect-9.21.tar.gz
+https://github.com/openssl/openssl/releases/tag/openssl-3.5.10
+https://gitlab.com/openconnect/vpnc-scripts/-/tree/ce9e961bd0f6b867e1c7c35f78f6fb973f6ff101

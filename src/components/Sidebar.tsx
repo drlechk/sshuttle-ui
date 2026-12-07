@@ -20,7 +20,7 @@ const STORAGE_KEY = "sshuttle-sidebar-collapsed";
 
 const links = [
   { to: "/", icon: LayoutDashboard, label: "Dashboard" },
-  ...(!isTauri() || platform() !== "windows" ? [{ to: "/openconnect", icon: Cable, label: "OpenConnect" }] : []),
+  { to: "/openconnect", icon: Cable, label: "OpenConnect" },
   { to: "/profiles", icon: ListTree, label: "SSH Profiles" },
   { to: "/logs", icon: ScrollText, label: "Logs" },
   { to: "/dns", icon: Globe, label: "DNS" },

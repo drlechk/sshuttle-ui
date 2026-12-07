@@ -22,6 +22,31 @@ output = subprocess.check_output([sys.executable, "-IB", root / "tunnel.py", "--
 assert output.strip() == version("sshuttle") == "2.0.0"
 subprocess.run([root / "ssh.exe", "-V"], check=True)
 
+# Exercise the packaged VPN worker, including its private console, named pipe
+# and first TLS write, without depending on an external VPN or credentials.
+vpn_version = subprocess.check_output([root / "openconnect/openconnect.exe", "--version"], text=True)
+assert "OpenConnect version v9.21" in vpn_version
+with socket.socket() as gateway:
+    gateway.bind(("127.0.0.1", 0))
+    gateway.listen()
+    gateway.settimeout(15)
+    endpoint = f"https://127.0.0.1:{gateway.getsockname()[1]}"
+    with subprocess.Popen([sys.executable, "-IB", root / "openconnect_session.py",
+                           "--protocol=anyconnect", "--non-inter", "--passwd-on-stdin",
+                           "--user", "fixture", "--", endpoint], stdin=subprocess.PIPE,
+                          stderr=subprocess.PIPE) as vpn:
+        try:
+            vpn.stdin.write("synthetic-ü\n123456\n".encode())
+            vpn.stdin.flush()
+            with gateway.accept()[0] as peer:
+                peer.settimeout(10)
+                assert peer.recv(1) == b"\x16", "Expected a TLS ClientHello"
+        finally:
+            vpn.stdin.close()
+            vpn.wait(timeout=12)
+        assert b"synthetic-" not in vpn.stderr.read()
+print("Bundled OpenConnect version, Windows worker, TLS startup and teardown verified.")
+
 # Exercise verbose TCP formatting even on runners that cannot load the driver.
 syn = Packet(bytes.fromhex("450000280000000040060000c0000201c0000202"
                            "c0000bb800000001000000005002200000000000"))
@@ -47,7 +72,7 @@ with socket.socket() as listener:
     fw = FirewallClient("windivert", False)
     try:
         target = ("192.0.2.1", 3000)
-        fw.setup([(socket.AF_INET, target[0], 32, 0, 0)],
+        fw.setup([(socket.AF_INET, "192.0.2.0", 24, 0, 0)],
                  [(socket.AF_INET, target[0], 32, 22, 22)], [],
                  0, listener.getsockname()[1], 0, 0, False, None, None, "1")
         fw.start()

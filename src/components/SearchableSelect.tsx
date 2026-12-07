@@ -92,7 +92,7 @@ export function SearchableSelect({
   return (
     <div ref={rootRef} className={cn("relative", className)}>
       {label ? (
-        <span id={labelId} className="label mb-1 block">
+        <span id={labelId} className="label mb-2 block">
           {label}
         </span>
       ) : null}
@@ -103,7 +103,7 @@ export function SearchableSelect({
         aria-expanded={open}
         aria-labelledby={labelId}
         aria-label={!label ? ariaLabel ?? placeholder : undefined}
-        className="input flex w-full max-w-lg items-center justify-between gap-2 text-left"
+        className="input select-trigger flex w-full max-w-lg items-center justify-between gap-2 text-left"
         onClick={() => setOpen((o) => !o)}
       >
         <span className={cn("min-w-0 flex-1 truncate", !selected && "text-ink-500")}>

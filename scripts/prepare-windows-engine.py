@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / "src-tauri/target/windows-downloads"
 DEST = ROOT / "src-tauri/windows-runtime"
 PACKAGES = {
+    "openconnect-9.21-x64.exe": (
+        "https://gitlab.com/openconnect/openconnect/-/jobs/artifacts/v9.21/raw/openconnect-installer-MinGW64-GnuTLS.exe?job=MinGW64%2FGnuTLS",
+        "6ee9e8eb9bc59ef70bb0717df7f99703f8a2ccd11d8e45d58a61f9a2e6ef7d00"),
     "python-3.14.7-embed-amd64.zip": (
         "https://www.python.org/ftp/python/3.14.7/python-3.14.7-embed-amd64.zip",
         "d297e5ff019966817ad8502465176139f2d3d840fa4ed84b13bed399a6ab1f15"),
@@ -71,6 +74,18 @@ def main():
                          "LICENSE.txt", "NOTICE.txt"]:
                 (stage / ("OpenSSH-" + file if file.endswith(".txt") else file)).write_bytes(
                     archive.read(f"OpenSSH-Win64/{file}"))
+        # Extract the pinned upstream CLI, libraries, Wintun and route script
+        # without running its installer or altering a system OpenConnect install.
+        seven_zip = shutil.which("7z") or shutil.which("7zz")
+        if not seven_zip:
+            raise SystemExit("Install 7-Zip to package the OpenConnect Windows runtime.")
+        oc = stage / "openconnect"
+        subprocess.run([seven_zip, "e", "-y", f"-o{oc}", str(fetch("openconnect-9.21-x64.exe")),
+                        "openconnect.exe", "*.dll", "vpnc-script-win.js", "-x!$PLUGINSDIR/*"],
+                       stdout=subprocess.DEVNULL, check=True)
+        for name in ["openconnect.exe", "libopenconnect-5.dll", "wintun.dll", "vpnc-script-win.js"]:
+            if not (oc / name).is_file():
+                raise ValueError(f"OpenConnect package missing {name}")
         for file in (ROOT / "scripts/windows").glob("*.py"):
             shutil.copyfile(file, stage / file.name)
         if DEST.exists():

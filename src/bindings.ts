@@ -62,6 +62,9 @@ async ocSettings() : Promise<Result<OcSettings[], string>> {
 async ocStatus() : Promise<OcStatus> {
     return await TAURI_INVOKE("oc_status");
 },
+async ocRuntime() : Promise<string> {
+    return await TAURI_INVOKE("oc_runtime");
+},
 async ocSave(settings: OcSettings, password: string, second: string) : Promise<Result<OcSettings, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("oc_save", { settings, password, second }) };
