@@ -127,7 +127,7 @@ pub async fn force_kill_all_sshuttle(
 ) -> AppResult<usize> {
     // Disarm any auto-reconnect inside our own manager first — we don't
     // want to race a respawn while we're cleaning house.
-    let _ = state.sshuttle.stop().await;
+    let _ = state.sshuttle.stop(false).await;
 
     let saved = if args.use_saved_sudo_password {
         state

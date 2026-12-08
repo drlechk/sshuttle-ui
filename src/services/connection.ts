@@ -9,8 +9,8 @@ export const connectionService = {
     unwrap(commands.startByProfile({ profileId, sudo, interactive })) as Promise<ConnectionState>,
   startAdHoc: (config: SshuttleConfig, sudo = false): Promise<ConnectionState> =>
     unwrap(commands.startAdHoc({ config, sudo })) as Promise<ConnectionState>,
-  stop: async (): Promise<void> => {
-    await unwrap(commands.stop());
+  stop: async (keepVpn = false): Promise<void> => {
+    await unwrap(commands.stop(keepVpn));
   },
   restart: (): Promise<ConnectionState> =>
     unwrap(commands.restart()) as Promise<ConnectionState>,

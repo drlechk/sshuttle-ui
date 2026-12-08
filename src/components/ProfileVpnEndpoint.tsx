@@ -50,6 +50,9 @@ export function ProfileVpnEndpoint({
           ))}
         </select>
       </label>
+      {selected && (
+        <p className="text-sm text-ink-400">Disconnecting this SSH profile also disconnects its VPN session.</p>
+      )}
       {editing ? (
         <>
           {editing.id && (

@@ -233,6 +233,7 @@ pub fn run() {
             win_cmd::quit_app,
             // about / support
             about_cmd::app_version_info,
+            about_cmd::runtime_checksums,
             support_cmd::generate_support_bundle,
         ])
         .build(tauri::generate_context!())
@@ -254,10 +255,12 @@ pub fn run() {
             let state = app_handle.state::<std::sync::Arc<AppState>>();
             let oc = app_handle.state::<oc_cmd::OpenConnect>();
             let stop_fut = async move {
-                let _ = oc.stop(app_handle).await;
-                let _ =
-                    tokio::time::timeout(std::time::Duration::from_secs(3), state.sshuttle.stop())
-                        .await;
+                let _ = tokio::time::timeout(
+                    std::time::Duration::from_secs(3),
+                    state.sshuttle.stop(true),
+                )
+                .await;
+                let _ = oc.stop(app_handle, None).await;
             };
             tauri::async_runtime::block_on(stop_fut);
         }

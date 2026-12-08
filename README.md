@@ -1,6 +1,6 @@
 # OC Shuttle UI
 
-The **OpenConnect** sidebar entry connects to a Cisco AnyConnect gateway using its password and optional second factor. The macOS application and Windows x64 installer include OpenConnect 9.21 and its routing script. Windows also includes Wintun and requests UAC approval when connecting. Linux uses your distribution's OpenConnect and vpnc-script packages. With an AppImage on Debian or Ubuntu, install them with `sudo apt install openconnect vpnc-scripts sshuttle`. The tray shows the VPN state and the version reported by the selected executable. **About** also lists the runtime and its source.
+The **OpenConnect** sidebar entry connects to a Cisco AnyConnect gateway using its password and optional second factor. The macOS application and Windows x64 installer include OpenConnect 9.21 and its routing script. Windows also includes Wintun and requests UAC approval when connecting. Linux uses your distribution's OpenConnect and vpnc-script packages. With an AppImage on Debian or Ubuntu, install them with `sudo apt install openconnect vpnc-scripts sshuttle`. The tray shows the VPN state and the version reported by the selected executable. **About** shows the local paths and SHA-256 checksums for OpenConnect and the sshuttle launcher, plus the bundled Python interpreter where present. The linked release page provides `runtime-SHA256SUMS.txt` for newly packaged macOS and Windows releases. Match your installer, architecture and file path. For system-installed tools, use the corresponding package from your package provider.
 
 The bundled macOS VPN client checks the gateway certificate and hostname with the macOS trust service. **Logs** shows OpenConnect connection stages and failures alongside sshuttle output. **View VPN logs** filters the list after an error. The process panel lists OpenConnect PIDs and shows which session the app manages.
 
@@ -11,7 +11,7 @@ Create a named gateway under **OpenConnect → Add endpoint**, or use **New endp
 
 Under **SSH Profiles**, select the gateway in **Connect VPN before SSH** and save the profile. The profile list shows the linked VPN by name. Starting that profile from the dashboard or the tray connects OpenConnect first. When a tray connection needs a password or second factor, a separate login window opens and closes after submission or cancellation. A connected session to the same endpoint is reused. Cancelling login or a failed VPN connection stops the profile launch.
 
-Disconnecting SSH leaves the VPN available for other profiles. Use **Disconnect** on the OpenConnect page to close the VPN. Quitting the app closes both tunnels.
+Disconnecting a linked SSH profile closes its SSH tunnel first, then its OpenConnect session. Restarting SSH reuses the VPN. You can also disconnect a VPN directly on the OpenConnect page. Quitting the app closes both tunnels.
 
 **[Download the latest desktop release for macOS, Linux or Windows](https://github.com/drlechk/sshuttle-ui/releases/latest)**
 

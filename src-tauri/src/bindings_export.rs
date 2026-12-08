@@ -117,6 +117,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             win_cmd::quit_app,
             // about / support
             about_cmd::app_version_info,
+            about_cmd::runtime_checksums,
             support_cmd::generate_support_bundle,
         ])
 }

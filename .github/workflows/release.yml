@@ -227,6 +227,16 @@ jobs:
           release=$(gh release view "$TAG" --json tagName,assets,isDraft,body)
           python3 scripts/release-packages.py "$TAG" $LEGACY --verify <<< "$release"
           if [[ -z "$LEGACY" ]]; then
+            packages="$RUNNER_TEMP/checksum-packages"
+            gh release download "$TAG" --pattern '*.dmg' --pattern '*-setup.exe' --dir "$packages"
+            manifest="$RUNNER_TEMP/runtime-SHA256SUMS.txt"
+            python3 scripts/runtime-checksums.py "$packages"/*.dmg "$packages"/*-setup.exe > "$manifest"
+            if jq -e 'any(.assets[]; .name == "runtime-SHA256SUMS.txt" and .state == "uploaded")' <<< "$release" >/dev/null; then
+              gh release download "$TAG" --pattern runtime-SHA256SUMS.txt --output "$manifest.previous"
+              cmp "$manifest" "$manifest.previous"
+            else
+              gh release upload "$TAG" "$manifest" --clobber
+            fi
             notes="$RUNNER_TEMP/release-notes.md"
             python3 scripts/release-packages.py "$TAG" --notes <<< "$release" > "$notes"
             if ! jq -j '.body // ""' <<< "$release" | cmp -s - "$notes"; then

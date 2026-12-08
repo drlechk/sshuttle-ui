@@ -27,9 +27,9 @@ async startAdHoc(args: StartAdHocArgs) : Promise<Result<ConnectionState, string>
     else return { status: "error", error: e  as any };
 }
 },
-async stop() : Promise<Result<null, string>> {
+async stop(keepVpn: boolean | null) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("stop") };
+    return { status: "ok", data: await TAURI_INVOKE("stop", { keepVpn }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -551,6 +551,14 @@ async appVersionInfo() : Promise<Result<AppVersionInfo, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async runtimeChecksums() : Promise<Result<RuntimeChecksum[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("runtime_checksums") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async generateSupportBundle() : Promise<Result<SupportBundle, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("generate_support_bundle") };
@@ -701,6 +709,7 @@ export type ProfileUpdate = { name: string | null; tags: string[] | null; favori
 sudo: boolean | null }
 export type ReorderProfilesArgs = { orderedIds: string[] }
 export type RouteSample = { default_gateway: string | null; default_interface: string | null; captured_at: string }
+export type RuntimeChecksum = { name: string; path: string | null; sha256: string | null }
 /**
  * Type of message emitted to the frontend on the global runtime event bus.
  */

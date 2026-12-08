@@ -130,8 +130,8 @@ pub async fn start_ad_hoc(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn stop(state: State<'_, Arc<AppState>>) -> AppResult<()> {
-    state.sshuttle.stop().await
+pub async fn stop(keep_vpn: Option<bool>, state: State<'_, Arc<AppState>>) -> AppResult<()> {
+    state.sshuttle.stop(keep_vpn.unwrap_or(false)).await
 }
 
 #[tauri::command]
@@ -143,7 +143,7 @@ pub async fn restart(state: State<'_, Arc<AppState>>) -> AppResult<ConnectionSta
             "cannot restart an ad-hoc connection — start it again from the dashboard".into(),
         ));
     };
-    let _ = state.sshuttle.stop().await; // ignore "not running" errors
+    let _ = state.sshuttle.stop(true).await; // ignore "not running" errors
     start_by_profile(
         StartByProfileArgs {
             profile_id,

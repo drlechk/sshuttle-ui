@@ -1,4 +1,5 @@
 import { hasOpenConnect, productName } from "@/edition";
+import { open } from "@tauri-apps/plugin-shell";
 import { useOutletContext } from "react-router-dom";
 import type { useOpenConnectStatus } from "@/hooks/useOpenConnectStatus";
 import { useCallback, useEffect, useState } from "react";
@@ -12,6 +13,7 @@ import { toastError } from "@/utils/toastError";
 export function AboutPage() {
   const { runtime } = useOutletContext<ReturnType<typeof useOpenConnectStatus>>();
   const [env, setEnv] = useState<EnvironmentReport | null>(null);
+  const [checksums, setChecksums] = useState<Awaited<ReturnType<typeof aboutService.runtimeChecksums>>>([]);
   const [versionBusy, setVersionBusy] = useState(true);
   const [version, setVersion] = useState<Awaited<
     ReturnType<typeof aboutService.versionInfo>
@@ -22,12 +24,14 @@ export function AboutPage() {
   const loadVersion = useCallback(async () => {
     setVersionBusy(true);
     try {
-      const [v, e] = await Promise.all([
+      const [v, e, files] = await Promise.all([
         aboutService.versionInfo(),
         systemService.environment(),
+        aboutService.runtimeChecksums(),
       ]);
       setVersion(v);
       setEnv(e);
+      setChecksums(files);
     } catch (err) {
       toastError(err);
     } finally {
@@ -73,6 +77,8 @@ export function AboutPage() {
       setSupportBusy(false);
     }
   };
+
+  const releaseUrl = `https://github.com/drlechk/sshuttle-ui/releases/tag/v${version?.version}`;
 
   return (
     <div className="animate-fade-in space-y-8">
@@ -129,12 +135,6 @@ export function AboutPage() {
                   </dd>
                 </div>
                 <div className="sm:col-span-2">
-                  <dt className="text-ink-500">sshuttle</dt>
-                  <dd className="break-all font-mono text-ink-100">
-                    {env.sshuttle_path ?? "not found"}
-                  </dd>
-                </div>
-                <div className="sm:col-span-2">
                   <dt className="text-ink-500">{env.sshuttle_bundled ? "Bundled sshuttle version" : "sshuttle version"}</dt>
                   <dd className="font-mono text-ink-100">
                     {env.sshuttle_version ?? "—"}
@@ -145,6 +145,38 @@ export function AboutPage() {
           </dl>
         )}
       </section>
+
+      {version && env && (
+        <section className="card space-y-4 text-sm">
+          <h2 className="font-semibold text-ink-200">Runtime checksums (SHA-256)</h2>
+          <dl className="space-y-3">
+            {checksums.map((file) => (
+              <div key={file.name}>
+                <dt className="font-medium text-ink-200">{file.name}</dt>
+                {file.path && <dd className="break-all font-mono text-xs text-ink-400">{file.path}</dd>}
+                <dd className="select-all break-all font-mono text-ink-100">
+                  {file.sha256 ?? (file.path ? "Could not read file" : "File not found")}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-ink-400">
+            {env.sshuttle_bundled
+              ? <>Compare the entries for your installer and architecture in <code>runtime-SHA256SUMS.txt</code> on the release page. The file also lists the bundled Python modules and libraries.</>
+              : "For system-installed tools, compare each file with the same version from your package provider. App release checksums cover the bundled files."}
+          </p>
+          <a
+            className="text-brand-400 underline"
+            href={releaseUrl}
+            onClick={(event) => {
+              event.preventDefault();
+              void open(releaseUrl).catch(toastError);
+            }}
+          >
+            View release v{version.version} on GitHub
+          </a>
+        </section>
+      )}
 
       <section className="card space-y-4">
         <h2 className="text-sm font-semibold text-ink-200">Support</h2>

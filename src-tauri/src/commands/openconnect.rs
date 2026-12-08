@@ -188,6 +188,8 @@ pub struct OcStatus {
     managed_pid: Option<u32>,
     #[serde(skip)]
     transport_peer: Option<std::net::SocketAddr>,
+    #[serde(skip)]
+    session_id: Uuid,
     endpoint_id: Option<String>,
     pub(crate) phase: ConnectionPhase,
     message: Option<String>,
@@ -198,6 +200,7 @@ impl Default for OcStatus {
         Self {
             managed_pid: None,
             transport_peer: None,
+            session_id: Uuid::nil(),
             endpoint_id: None,
             phase: ConnectionPhase::Idle,
             message: None,
@@ -259,9 +262,23 @@ impl OpenConnect {
         self.status.subscribe()
     }
 
-    pub async fn stop(&self, app: &AppHandle) -> AppResult<()> {
-        self.pending.write().take();
+    /// A profile disconnect targets the session it joined, even if the same
+    /// endpoint has since been reconnected manually.
+    pub async fn stop(&self, app: &AppHandle, linked: Option<Uuid>) -> AppResult<()> {
+        self.stop_matching(linked, || {
+            let _ = app.emit("openconnect-changed", ());
+        })
+        .await
+    }
+
+    async fn stop_matching(&self, linked: Option<Uuid>, notify: impl FnOnce()) -> AppResult<()> {
+        if linked.is_none() {
+            self.pending.write().take();
+        }
         let mut session = self.session.lock().await;
+        if linked.is_some_and(|id| id != self.status.borrow().session_id) {
+            return Ok(());
+        }
         if let Some(worker) = &session.worker {
             if !worker.is_finished() {
                 self.status.send_modify(|s| {
@@ -269,7 +286,7 @@ impl OpenConnect {
                         s.phase = ConnectionPhase::Stopping;
                     }
                 });
-                let _ = app.emit("openconnect-changed", ());
+                notify();
             }
         }
         session.control.take();
@@ -293,7 +310,7 @@ pub fn oc_status(runtime: State<'_, OpenConnect>) -> OcStatus {
 #[tauri::command]
 #[specta::specta]
 pub async fn oc_disconnect(app: AppHandle, runtime: State<'_, OpenConnect>) -> AppResult<()> {
-    runtime.stop(&app).await
+    runtime.stop(&app, None).await
 }
 
 fn bundled_executable() -> Option<PathBuf> {
@@ -305,7 +322,7 @@ fn bundled_executable() -> Option<PathBuf> {
     })
 }
 
-fn executable() -> AppResult<PathBuf> {
+pub(super) fn executable() -> AppResult<PathBuf> {
     if let Some(path) = bundled_executable() {
         if path.is_file() {
             return Ok(path);
@@ -720,10 +737,22 @@ async fn ask(
     result
 }
 
-async fn wait_ready(
-    mut rx: watch::Receiver<OcStatus>,
-    id: &str,
-) -> AppResult<Option<std::net::SocketAddr>> {
+#[derive(Debug)]
+pub struct ConnectedVpn {
+    pub session_id: Uuid,
+    pub transport_peer: Option<std::net::SocketAddr>,
+}
+
+impl OcStatus {
+    fn connected_vpn(&self) -> ConnectedVpn {
+        ConnectedVpn {
+            session_id: self.session_id,
+            transport_peer: self.transport_peer,
+        }
+    }
+}
+
+async fn wait_ready(mut rx: watch::Receiver<OcStatus>, id: &str) -> AppResult<ConnectedVpn> {
     let final_state = rx
         .wait_for(|s| {
             s.endpoint_id.as_deref() != Some(id) || s.phase != ConnectionPhase::Connecting
@@ -733,7 +762,7 @@ async fn wait_ready(
     if final_state.endpoint_id.as_deref() == Some(id)
         && final_state.phase == ConnectionPhase::Connected
     {
-        Ok(final_state.transport_peer)
+        Ok(final_state.connected_vpn())
     } else {
         Err(AppError::Other(final_state.message.clone().unwrap_or_else(
             || "VPN connection was interrupted.".into(),
@@ -746,7 +775,7 @@ pub async fn ensure_connected(
     id: &str,
     ssh_sudo: bool,
     host: PromptHost,
-) -> AppResult<Option<std::net::SocketAddr>> {
+) -> AppResult<ConnectedVpn> {
     let runtime = app.state::<OpenConnect>();
     if cfg!(standard_edition) {
         return Err(AppError::Invalid(
@@ -777,7 +806,7 @@ pub async fn ensure_connected(
         let current = runtime.status.borrow();
         if current.phase == ConnectionPhase::Connected && current.endpoint_id.as_deref() == Some(id)
         {
-            return Ok(current.transport_peer);
+            return Ok(current.connected_vpn());
         }
         return Err(AppError::Other(
             "The VPN disconnected before SSH could start.".into(),
@@ -843,6 +872,7 @@ pub async fn ensure_connected(
         runtime.status.send_replace(OcStatus {
             managed_pid: None,
             transport_peer: None,
+            session_id: Uuid::new_v4(),
             endpoint_id: Some(id.to_owned()),
             phase: ConnectionPhase::Connecting,
             message: None,
@@ -859,7 +889,7 @@ pub async fn ensure_connected(
         Ok(result) => result,
         Err(_) => {
             vpn_log(app, LogLevel::Error, "VPN connection timed out.");
-            runtime.stop(app).await?;
+            runtime.stop(app, None).await?;
             Err(AppError::Other("VPN connection timed out.".into()))
         }
     }
@@ -946,7 +976,7 @@ mod tests {
             s.transport_peer = Some("192.0.2.1:443".parse().unwrap());
         });
         assert_eq!(
-            waiting.await.unwrap(),
+            waiting.await.unwrap().transport_peer,
             Some("192.0.2.1:443".parse().unwrap())
         );
         for phase in [
@@ -957,6 +987,39 @@ mod tests {
             tx.send_modify(|s| s.phase = phase);
             assert!(wait_ready(tx.subscribe(), "campus").await.is_err());
         }
+    }
+
+    #[tokio::test]
+    async fn linked_disconnect_only_stops_the_original_session() {
+        let runtime = OpenConnect::default();
+        let session_id = Uuid::new_v4();
+        runtime.status.send_replace(OcStatus {
+            session_id,
+            endpoint_id: Some("campus".into()),
+            phase: ConnectionPhase::Connected,
+            ..Default::default()
+        });
+        let (stop, stopped) = oneshot::channel::<()>();
+        runtime.session.lock().await.worker = Some(tokio::spawn(async move {
+            stopped.await.unwrap();
+        }));
+
+        runtime
+            .stop_matching(Some(Uuid::new_v4()), || panic!("stopped replacement VPN"))
+            .await
+            .unwrap();
+        assert_eq!(runtime.status.borrow().phase, ConnectionPhase::Connected);
+        assert!(runtime.session.lock().await.worker.is_some());
+
+        let linked = wait_ready(runtime.status.subscribe(), "campus")
+            .await
+            .unwrap();
+        runtime
+            .stop_matching(Some(linked.session_id), || stop.send(()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(runtime.status.borrow().phase, ConnectionPhase::Stopping);
+        assert!(runtime.session.lock().await.worker.is_none());
     }
 
     #[cfg(unix)]

@@ -232,7 +232,7 @@ export function useReconnectSupervisor(): void {
 
       if (forceStopFirst) {
         try {
-          await connectionService.stop();
+          await connectionService.stop(true);
         } catch {
           /* ignore "not running" */
         }

@@ -82,5 +82,5 @@ pub async fn connect_specific_profile(app: &AppHandle, profile_id: &str) -> AppR
 /// Tray "Disconnect" action.
 pub async fn disconnect_current(app: &AppHandle) -> AppResult<()> {
     let state = app.state::<Arc<AppState>>();
-    state.sshuttle.stop().await
+    state.sshuttle.stop(false).await
 }

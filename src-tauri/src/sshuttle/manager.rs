@@ -140,6 +140,7 @@ pub struct LaunchOptions {
 
 struct RunningProcess {
     child: Child,
+    linked_vpn: Option<uuid::Uuid>,
     cancel: CancellationToken,
     _readers: Vec<JoinHandle<()>>,
     /// Whether this session was launched via `sudo`. Drives whether
@@ -216,7 +217,8 @@ impl SshuttleManager {
             .launch_guard
             .try_lock()
             .map_err(|_| AppError::AlreadyRunning)?;
-        if self.is_running() {
+        let phase = self.state.read().phase;
+        if phase.is_active() || phase == ConnectionPhase::Stopping {
             return Err(AppError::AlreadyRunning);
         }
         config.validate()?;
@@ -248,23 +250,26 @@ impl SshuttleManager {
         }
 
         let mut config = std::borrow::Cow::Borrowed(config);
-        if let Some(id) = &config.vpn_endpoint_id {
+        let linked_vpn = if let Some(id) = &config.vpn_endpoint_id {
             let ssh_sudo = launch.sudo && cfg!(target_os = "linux");
-            if let Some(peer) = crate::commands::openconnect::ensure_connected(
+            let vpn = crate::commands::openconnect::ensure_connected(
                 &self.app,
                 id,
                 ssh_sudo,
                 launch.prompt_host,
             )
-            .await?
-            {
+            .await?;
+            if let Some(peer) = vpn.transport_peer {
                 // Keep the outer VPN transport reachable when sshuttle captures its subnet.
                 let exclusion = peer.to_string();
                 if !config.exclude_subnets.contains(&exclusion) {
                     config.to_mut().exclude_subnets.push(exclusion);
                 }
             }
-        }
+            Some(vpn.session_id)
+        } else {
+            None
+        };
 
         // Upstream otherwise exempts the entire SSH host, including its web services.
         // Keep this derived rule out of stored profiles and exports.
@@ -420,6 +425,7 @@ impl SshuttleManager {
             let mut guard = self.inner.lock().await;
             *guard = Some(RunningProcess {
                 child,
+                linked_vpn,
                 cancel,
                 _readers: vec![h1, h2],
                 #[cfg(unix)]
@@ -460,7 +466,7 @@ impl SshuttleManager {
         Ok(self.state())
     }
 
-    pub async fn stop(&self) -> AppResult<()> {
+    pub async fn stop(&self, keep_vpn: bool) -> AppResult<()> {
         let mut guard = self.inner.lock().await;
         let Some(running) = guard.as_mut() else {
             return Err(AppError::NotRunning);
@@ -473,6 +479,7 @@ impl SshuttleManager {
         // need to re-acquire to clean up after the child exits.
         #[cfg(unix)]
         let used_sudo = running.sudo;
+        let linked_vpn = running.linked_vpn;
         let history_id = running.history_id;
         #[cfg(unix)]
         let tracked_pids: Vec<u32> = running.tracked_pids.read().clone();
@@ -592,8 +599,17 @@ impl SshuttleManager {
             tracing::warn!("active session clear failed: {e}");
         }
 
+        let vpn_result = match linked_vpn {
+            Some(id) if !keep_vpn => {
+                self.app
+                    .state::<crate::commands::openconnect::OpenConnect>()
+                    .stop(&self.app, Some(id))
+                    .await
+            }
+            _ => Ok(()),
+        };
         self.set_phase(ConnectionPhase::Disconnected, None);
-        Ok(())
+        vpn_result
     }
 
     /// Drain the in-memory log ring buffer.
