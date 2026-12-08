@@ -1,3 +1,8 @@
+## [1.5.0](https://github.com/drlechk/sshuttle-ui/compare/v1.4.1...v1.5.0) (2026-12-08)
+
+* Disconnecting a linked SSH profile now closes its OpenConnect session after the SSH tunnel stops. Restarting SSH keeps the VPN connected.
+* About shows local SHA-256 checksums for OpenConnect, the sshuttle launcher and the bundled Python interpreter. The release includes `runtime-SHA256SUMS.txt` for the bundled macOS and Windows files.
+
 ## [1.4.1](https://github.com/drlechk/sshuttle-ui/compare/v1.4.0...v1.4.1) (2026-12-07)
 
 * SSH connection failures now show the original OpenSSH message in error logs and connection history.

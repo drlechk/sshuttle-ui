@@ -1,6 +1,7 @@
 """List SHA-256 sums of the runtime files in the release DMGs and NSIS installers."""
 import hashlib
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -8,8 +9,11 @@ import tempfile
 
 def runtime_checksums(installer):
     directory = "engine" if installer.suffix == ".dmg" else "windows-runtime"
+    extractor = shutil.which("7zz") or shutil.which("7z")
+    if not extractor:
+        raise RuntimeError("7-Zip is required to read release installers")
     with tempfile.TemporaryDirectory() as work:
-        subprocess.run(["7z", "x", "-y", f"-o{work}", f"-ir!{directory}", str(installer)],
+        subprocess.run([extractor, "x", "-y", f"-o{work}", f"-ir!{directory}", str(installer)],
                        stdout=subprocess.DEVNULL, check=True)
         roots = [p for p in Path(work).rglob(directory) if p.is_dir()]
         if len(roots) != 1:
@@ -34,7 +38,10 @@ def runtime_checksums(installer):
                 if name.endswith("/WinDivert64.sys.incoming"):
                     name = name.removesuffix(".incoming")
                 with path.open("rb") as stream:
-                    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                    sha256 = hashlib.sha256()
+                    for block in iter(lambda: stream.read(1024 * 1024), b""):
+                        sha256.update(block)
+                    digest = sha256.hexdigest()
                 print(f"{digest}  {installer.name}/{name}")
 
 
