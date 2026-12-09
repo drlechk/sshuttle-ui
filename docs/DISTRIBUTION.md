@@ -54,7 +54,7 @@ When both signing keys are set, CI sets `createUpdaterArtifacts: true` and injec
 
 ## Installing updates
 
-Download the installer for your platform from the project’s release page and install it manually. The desktop app does not contact a release server.
+Download the installer for your platform from the project’s release page and install it manually. The desktop app checks the repository’s latest stable release on startup and hourly, and links to the release page when a newer version is available.
 
 ---
 

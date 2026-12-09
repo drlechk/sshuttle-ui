@@ -1,3 +1,11 @@
+## [1.6.0](https://github.com/drlechk/sshuttle-ui/compare/v1.5.0...v1.6.0) (2026-12-09)
+
+* Discover remote Bonjour services on macOS through a Gatekeeper connection. Open **Network Services** to see names, service types and connection addresses for the active SSH profile.
+* Unlock a passphrase-protected SSH key for one connection on macOS, or save the passphrase in Keychain.
+* Choose per SSH profile whether disconnecting also closes the linked OpenConnect VPN. The tray menu can disconnect the VPN separately.
+* The app checks for new stable releases and links to the release page when an update is available.
+* Drag the native macOS title bar to move the main window from any page.
+
 ## [1.5.0](https://github.com/drlechk/sshuttle-ui/compare/v1.4.1...v1.5.0) (2026-12-08)
 
 * Disconnecting a linked SSH profile now closes its OpenConnect session after the SSH tunnel stops. Restarting SSH keeps the VPN connected.

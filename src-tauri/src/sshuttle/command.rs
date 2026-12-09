@@ -88,6 +88,12 @@ pub struct SshuttleConfig {
     // OpenConnect endpoint to establish before starting this SSH tunnel.
     #[serde(default)]
     pub vpn_endpoint_id: Option<String>,
+    // Older profiles disconnected their linked VPN when SSH was stopped.
+    #[serde(default = "default_true")]
+    pub disconnect_vpn_on_stop: bool,
+    // Consume a Shuttle Gatekeeper catalogue for this Mac during the SSH session.
+    #[serde(default)]
+    pub bonjour: bool,
 }
 
 fn default_subnets() -> Vec<String> {
@@ -101,6 +107,7 @@ impl Default for SshuttleConfig {
     fn default() -> Self {
         Self {
             vpn_endpoint_id: None,
+            disconnect_vpn_on_stop: true,
             sudo: false,
             username: String::new(),
             host: String::new(),
@@ -114,6 +121,7 @@ impl Default for SshuttleConfig {
             dns: true,
             ns_hosts: vec![],
             ipv6: false,
+            bonjour: false,
             auto_hosts: false,
             auto_nets: false,
             latency_control: true,

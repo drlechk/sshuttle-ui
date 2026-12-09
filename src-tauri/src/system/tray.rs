@@ -86,11 +86,24 @@ pub fn install_tray(app: &AppHandle) -> AppResult<()> {
                     });
                 }
                 "tray://disconnect" => {
+                    emit(app, "tray:disconnect-profile");
                     let h = app.clone();
                     tauri::async_runtime::spawn(async move {
                         if let Err(e) = super::tray_actions::disconnect_current(&h).await {
                             tracing::warn!("tray disconnect failed: {e}");
                             notify_error(&h, "Disconnect failed", &e.to_string());
+                        }
+                    });
+                }
+                #[cfg(not(standard_edition))]
+                "tray://disconnect_vpn" => {
+                    let h = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let runtime = h.state::<crate::commands::openconnect::OpenConnect>();
+                        if let Err(e) =
+                            crate::commands::openconnect::oc_disconnect(h.clone(), runtime).await
+                        {
+                            notify_error(&h, "VPN disconnect failed", &e.to_string());
                         }
                     });
                 }
@@ -123,6 +136,11 @@ pub fn install_tray(app: &AppHandle) -> AppResult<()> {
         .as_menuitem()
         .unwrap()
         .clone();
+    #[cfg(not(standard_edition))]
+    let disconnect_vpn = menu.items["tray://disconnect_vpn"]
+        .as_menuitem()
+        .unwrap()
+        .clone();
     app.manage(Mutex::new(menu));
     #[cfg(not(standard_edition))]
     if let Some(runtime) = app.try_state::<crate::commands::openconnect::OpenConnect>() {
@@ -131,7 +149,8 @@ pub fn install_tray(app: &AppHandle) -> AppResult<()> {
             use crate::sshuttle::event::ConnectionPhase::*;
             let version = crate::commands::openconnect::oc_runtime().await;
             loop {
-                let phase = match status.borrow_and_update().phase {
+                let current = status.borrow_and_update().phase;
+                let phase = match current {
                     Idle | Disconnected => "disconnected",
                     Starting | Connecting => "connecting",
                     Connected => "connected",
@@ -142,6 +161,7 @@ pub fn install_tray(app: &AppHandle) -> AppResult<()> {
                 if vpn_item
                     .set_text(format!("OpenConnect VPN · {phase} · {version}"))
                     .is_err()
+                    || disconnect_vpn.set_enabled(current.is_active()).is_err()
                     || status.changed().await.is_err()
                 {
                     break;
@@ -279,8 +299,18 @@ fn menu_rows(state: &TrayState) -> Vec<Row> {
         !active,
     ));
     if active {
-        rows.push(Row::item("tray://disconnect", "Disconnect", !stopping));
+        rows.push(Row::item(
+            "tray://disconnect",
+            "Disconnect SSH profile",
+            !stopping,
+        ));
     }
+    #[cfg(not(standard_edition))]
+    rows.push(Row::item(
+        "tray://disconnect_vpn",
+        "Disconnect OpenConnect VPN",
+        false,
+    ));
     let mut profiles: Vec<_> = state.profiles.iter().collect();
     profiles.sort_by_key(|p| !p.favorite);
     if !profiles.is_empty() {

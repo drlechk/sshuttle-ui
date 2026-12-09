@@ -95,11 +95,19 @@ export function useTraySync(): void {
 
   useEffect(() => {
     const settings = onTauri<void>("tray:settings", () => navRef.current("/settings"));
+    const disconnect = onTauri<void>("tray:disconnect-profile", () => useAppStore.getState().disarmReconnect());
+    const vpnDisconnect = onTauri<string>("vpn:manual-disconnect", (endpointId) => {
+      const state = useAppStore.getState();
+      const profile = state.profiles.find((item) => item.id === state.reconnect.profileId);
+      if (profile?.config.vpnEndpointId === endpointId) state.disarmReconnect();
+    });
     const errors = onTauri<{ title: string; message: string }>("tray:error", (error) =>
       toastError(new Error(error.message), error.title),
     );
     return () => {
       void settings.then((unlisten) => unlisten());
+      void disconnect.then((unlisten) => unlisten());
+      void vpnDisconnect.then((unlisten) => unlisten());
       void errors.then((unlisten) => unlisten());
     };
   }, []);

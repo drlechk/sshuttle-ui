@@ -310,6 +310,9 @@ pub fn oc_status(runtime: State<'_, OpenConnect>) -> OcStatus {
 #[tauri::command]
 #[specta::specta]
 pub async fn oc_disconnect(app: AppHandle, runtime: State<'_, OpenConnect>) -> AppResult<()> {
+    if let Some(id) = runtime.status.borrow().endpoint_id.as_ref() {
+        let _ = app.emit("vpn:manual-disconnect", id);
+    }
     runtime.stop(&app, None).await
 }
 

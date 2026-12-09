@@ -6,12 +6,15 @@ The bundled macOS VPN client checks the gateway certificate and hostname with th
 
 SSH Profiles keep editable include and exclude routes. When starting a direct tunnel, the app reads the effective hostname and port from OpenSSH and adds a temporary exception for that transport. Other TCP services on the same host follow the profile's routing rules. A whole-host exclusion in an existing profile still bypasses every port. Packet-filter rules are applied at connection time and removed when SSH disconnects.
 
+On macOS, enable **Show remote Bonjour services on this Mac** under **DNS** in an SSH profile. Both editions read the Gatekeeper discovery catalogue over the active SSH connection. Finder and other Bonjour browsers can discover the catalogue’s IPv4 TCP services covered by the profile’s routes. Registrations are local to the Mac and expire when the catalogue becomes unavailable or the tunnel closes. Open **Network Services** in the sidebar to see the services in the current SSH profile’s routes and copy their connection addresses, including advertised printer or web paths. Each registration uses a session-local hostname. A client that validates TLS against that alias may need the service’s original certificate hostname. The Gatekeeper discovery container must expose its v1 socket to the SSH account through `DISCOVERY_CLIENT_UID`.
 
 Create a named gateway under **OpenConnect → Add endpoint**, or use **New endpoint** in the OpenConnect section of the profile editor. Enter its HTTPS address, username and optional authentication group. Enable the second-password field for gateways that use 2FA. Reusable credentials can be saved separately in the OS keychain. Leave the second password unsaved for rotating codes.
 
+On macOS, choose **Private key file** for a passphrase-protected SSH key. Connecting from the app or the menu bar prompts you to unlock the key for that connection or save its passphrase in macOS Keychain. An identity already loaded in your configured SSH agent is reused. You can remove a remembered passphrase from Keychain Access under the SSH key’s path.
+
 Under **SSH Profiles**, select the gateway in **Connect VPN before SSH** and save the profile. The profile list shows the linked VPN by name. Starting that profile from the dashboard or the tray connects OpenConnect first. When a tray connection needs a password or second factor, a separate login window opens and closes after submission or cancellation. A connected session to the same endpoint is reused. Cancelling login or a failed VPN connection stops the profile launch.
 
-Disconnecting a linked SSH profile closes its SSH tunnel first, then its OpenConnect session. Restarting SSH reuses the VPN. You can also disconnect a VPN directly on the OpenConnect page. Quitting the app closes both tunnels.
+Under **OpenConnect** in an SSH profile, **Disconnect the VPN when disconnecting this SSH profile** is on by default. Turn it off to keep the VPN connected after an SSH disconnect. Saved changes apply to the active profile. Restarting SSH reuses its VPN. **Disconnect OpenConnect VPN** in the tray menu and **Disconnect** on the OpenConnect page stop the managed VPN independently. Quitting the app closes both tunnels.
 
 **[Download the latest desktop release for macOS, Linux or Windows](https://github.com/drlechk/sshuttle-ui/releases/latest)**
 
@@ -23,7 +26,7 @@ This repository is a fork of **Amoxine/sshuttle-ui**. The original project provi
 - **Windows x64 installation.** The installer includes sshuttle, Python, OpenSSH, WinDivert and an offline WebView2 installer. One setup provides everything the client needs to run an IPv4 TCP tunnel and control it from the tray.
 - **Linux connection profiles.** Each profile can remember whether to start sshuttle with sudo, so reconnecting to a host uses the same privilege setting as the original connection.
 - **Desktop fixes.** The macOS window controls have their own space above the title, and traffic updates preserve the tray's Disconnect action. About shows the bundled sshuttle version so users can identify the engine when troubleshooting.
-- **Privacy.** This fork removed crash reporting, automatic update checks and third-party connectivity probes so that opening the client or viewing diagnostics does not contact those services.
+- **Privacy.** The app checks the public GitHub release on startup and hourly while running. When a newer version is available, a banner links to its release page. Logs and diagnostics stay on your device.
 - **Downloads for each release.** Choose **Standard** for SSH tunnels or **OpenConnect** for VPN and SSH. Both editions provide a universal macOS DMG, a Windows x64 installer and Linux DEB, RPM and AppImage packages for x86-64 and ARM64. OpenConnect download filenames start with `OpenConnect-Shuttle-UI_`.
 
 ### Tired of running plain `sshuttle` from a terminal?
@@ -193,7 +196,7 @@ RuntimeEvent ::= Phase | Log | Stats | NetworkChanged | OrphansDetected
 - **Single managed sshuttle process, not a pool** — multi-tunnel needs a broader rethink (per-tunnel tray entries, route conflict resolution); deferred to v2.
 - **Soft kill-switch overlay, not OS firewall rules** — true kill-switch requires per-OS firewall code (pf / nftables / WFP); deferred.
 - **Tray actions inline, not via the IPC event bus** — earlier versions emitted `tray:connect` and listened on the Rust side; that's flaky in Tauri 2 because of listener-attach timing. Menu handlers now spawn the work directly so a click *always* runs.
-- **Privacy.** The app keeps logs and diagnostics on your device. It does not send crash reports, check for updates, or contact third-party services to measure connectivity.
+- **Privacy.** The app keeps logs and diagnostics on your device. Version checks request the latest release from the project’s GitHub repository.
 
 ## Security model
 

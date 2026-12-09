@@ -7,12 +7,16 @@ import { toastError } from "@/utils/toastError";
 
 interface Props {
   selected: string | null;
+  disconnectOnStop: boolean;
+  onDisconnectChange: (enabled: boolean) => void;
   onSelect: (id: string | null) => void;
   onEditingChange: (editing: boolean) => void;
 }
 
 export function ProfileVpnEndpoint({
   selected,
+  disconnectOnStop,
+  onDisconnectChange,
   onSelect,
   onEditingChange,
 }: Props) {
@@ -51,7 +55,14 @@ export function ProfileVpnEndpoint({
         </select>
       </label>
       {selected && (
-        <p className="text-sm text-ink-400">Disconnecting this SSH profile also disconnects its VPN session.</p>
+        <label className="flex items-center gap-2 text-sm text-ink-300">
+          <input
+            type="checkbox"
+            checked={disconnectOnStop}
+            onChange={(event) => onDisconnectChange(event.target.checked)}
+          />
+          Disconnect the VPN when disconnecting this SSH profile
+        </label>
       )}
       {editing ? (
         <>

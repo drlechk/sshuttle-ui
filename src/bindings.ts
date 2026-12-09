@@ -11,6 +11,14 @@ export const commands = {
 async connectionState() : Promise<ConnectionState> {
     return await TAURI_INVOKE("connection_state");
 },
+async networkServices() : Promise<Result<NetworkServices, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("network_services") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async startByProfile(args: StartByProfileArgs) : Promise<Result<ConnectionState, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("start_by_profile", { args }) };
@@ -683,6 +691,8 @@ export type NetworkChangeReason =
  * The default route or interface changed.
  */
 "default_route"
+export type NetworkService = { name: string; regtype: string; address: string }
+export type NetworkServices = { status: "idle" } | { status: "disabled" } | { status: "waiting" } | { status: "unavailable" } | { status: "ready"; services: NetworkService[] }
 export type NewProfile = { name: string; tags?: string[]; favorite?: boolean; config: SshuttleConfig }
 export type OcGateway = { endpoint: string; username: string; group: string }
 export type OcProcess = { pid: number; managed: boolean }
@@ -841,7 +851,7 @@ preConnectScript?: string | null;
 /**
  * Post-disconnect script path
  */
-postDisconnectScript?: string | null; vpnEndpointId?: string | null }
+postDisconnectScript?: string | null; vpnEndpointId?: string | null; disconnectVpnOnStop?: boolean; bonjour?: boolean }
 export type SshuttleProcess = { pid: number; command: string; 
 /**
  * True when the command line was invoked through `sudo` — these

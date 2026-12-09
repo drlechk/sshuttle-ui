@@ -110,6 +110,11 @@ def build_runtime(arch, sshuttle, sshpass, work):
     # Apply the macOS PF fixes to the pinned runtime before bundling.
     subprocess.run(["/usr/bin/patch", "-p1", "-i", str(TAURI.parent / "scripts/macos-pf.patch")],
                    cwd=runtime / lib / "site-packages/sshuttle", check=True)
+    packages = runtime / lib / "site-packages"
+    subprocess.run(["/usr/bin/patch", "-p1", "-i", str(TAURI.parent / "scripts/macos-bonjour.patch")],
+                   cwd=packages / "sshuttle", check=True)
+    shutil.copytree(TAURI.parent / "scripts/bonjour", packages / "sshuttle/bonjour",
+                    ignore=shutil.ignore_patterns("__pycache__"))
     # The GUI authorizes the firewall subprocess in the same process that
     # will run sudo. Terminal launches keep upstream's normal sudo/tty flow.
     client = runtime / lib / "site-packages/sshuttle/client.py"

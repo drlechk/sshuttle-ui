@@ -34,6 +34,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         .commands(tauri_specta::collect_commands![
             // connection
             conn_cmd::connection_state,
+            conn_cmd::network_services,
             conn_cmd::start_by_profile,
             conn_cmd::start_ad_hoc,
             conn_cmd::stop,

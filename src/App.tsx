@@ -30,6 +30,7 @@ const LogsPage = lazy(() =>
 const DnsPage = lazy(() =>
   import("@/pages/DnsPage").then((m) => ({ default: m.DnsPage })),
 );
+const NetworkServicesPage = lazy(() => import("@/pages/NetworkServicesPage"));
 const DiagnosticsPage = lazy(() =>
   import("@/pages/DiagnosticsPage").then((m) => ({
     default: m.DiagnosticsPage,
@@ -65,6 +66,7 @@ export default function App() {
             <Route path="profiles/new" element={<ProfileEditorPage />} />
             <Route path="profiles/:id/edit" element={<ProfileEditorPage />} />
             <Route path="logs" element={<LogsPage />} />
+            <Route path="network-services" element={<NetworkServicesPage />} />
             <Route path="dns" element={<DnsPage />} />
             <Route path="diagnostics" element={<DiagnosticsPage />} />
             <Route path="settings" element={<SettingsPage />} />

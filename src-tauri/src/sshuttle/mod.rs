@@ -1,4 +1,5 @@
 pub mod command;
+pub mod discovery;
 pub mod event;
 pub mod manager;
 pub mod process_scanner;

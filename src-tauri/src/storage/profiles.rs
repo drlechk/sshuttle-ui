@@ -310,6 +310,24 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn linked_vpn_disconnect_defaults_on_and_persists_opt_out() -> AppResult<()> {
+        let db = Database::open(":memory:")?;
+        let repo = ProfileRepo::new(&db);
+        let mut profile = repo.create(serde_json::from_value(json!({
+            "name": "Campus", "config": { "host": "jump.example", "vpnEndpointId": "campus" }
+        }))?)?;
+        assert!(profile.config.disconnect_vpn_on_stop);
+        profile.config.disconnect_vpn_on_stop = false;
+        repo.update(
+            &profile.id,
+            serde_json::from_value(json!({"config": profile.config}))?,
+        )?;
+        assert!(!repo.get(&profile.id)?.config.disconnect_vpn_on_stop);
+        assert!(!repo.duplicate(&profile.id)?.config.disconnect_vpn_on_stop);
+        Ok(())
+    }
+
+    #[test]
     fn sudo_is_saved_per_profile_and_defaults_off_for_older_profiles() -> AppResult<()> {
         let path =
             std::env::temp_dir().join(format!("sshuttle-profiles-{}.sqlite", Uuid::new_v4()));

@@ -140,6 +140,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             // connection
             conn_cmd::connection_state,
+            conn_cmd::network_services,
             conn_cmd::start_by_profile,
             conn_cmd::start_ad_hoc,
             conn_cmd::stop,

@@ -45,6 +45,14 @@ pub fn connection_state(state: State<'_, Arc<AppState>>) -> ConnectionState {
 
 #[tauri::command]
 #[specta::specta]
+pub async fn network_services(
+    state: State<'_, Arc<AppState>>,
+) -> AppResult<crate::sshuttle::discovery::NetworkServices> {
+    Ok(state.sshuttle.network_services().await)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn start_by_profile(
     args: StartByProfileArgs,
     state: State<'_, Arc<AppState>>,

@@ -1,6 +1,6 @@
 import { hasOpenConnect } from "@/edition";
 import { ProfileVpnEndpoint } from "@/components/ProfileVpnEndpoint";
-import { isTauri, isWindowsDesktop, usesProfileSudo } from "@/services/tauri";
+import { isMacDesktop, isTauri, isWindowsDesktop, usesProfileSudo } from "@/services/tauri";
 import { homeDir, join } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -249,6 +249,8 @@ export function ProfileForm({
       {hasOpenConnect && (
         <ProfileVpnEndpoint
           selected={cfg.vpnEndpointId}
+          disconnectOnStop={cfg.disconnectVpnOnStop ?? true}
+          onDisconnectChange={(enabled) => updateCfg({ disconnectVpnOnStop: enabled })}
           onSelect={(id) => updateCfg({ vpnEndpointId: id })}
           onEditingChange={setEditingEndpoint}
         />
@@ -384,6 +386,11 @@ export function ProfileForm({
                 </option>
               ))}
             </datalist>
+            {isMacDesktop() && (
+              <p className="text-xs text-ink-500">
+                When connecting, you can unlock an encrypted key for this connection or save its passphrase in macOS Keychain.
+              </p>
+            )}
             {!keys.length && (
               <p className="text-xs text-ink-500">
                 No keys auto-discovered in ~/.ssh.
@@ -570,6 +577,19 @@ export function ProfileForm({
 
       <section className="card space-y-4">
         <h2 className="text-sm font-semibold text-ink-200">DNS</h2>
+        {isMacDesktop() && (
+          <label className="flex items-start gap-2 text-sm text-ink-300">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={cfg.bonjour ?? false}
+              onChange={(e) => updateCfg({ bonjour: e.target.checked })}
+            />
+            <span>Show remote Bonjour services on this Mac
+              <span className="block text-xs text-ink-400">Use the Shuttle Gatekeeper discovery catalogue for IPv4 TCP services in this profile’s routes.</span>
+            </span>
+          </label>
+        )}
         {isWindowsDesktop() && <p className="text-sm text-ink-400">WinDivert tunnels IPv4 TCP. DNS uses your Windows resolver.</p>}
         <label className="flex items-center gap-2 text-sm text-ink-300">
           <input

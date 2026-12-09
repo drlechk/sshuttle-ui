@@ -1,0 +1,92 @@
+--- a/client.py
++++ b/client.py
+@@ -761,8 +761,18 @@
+ 
+     mux.got_routes = onroutes
+ 
++    bonjour = None
++
+     def serverready():
++        nonlocal bonjour
+         fw.start()
++        if os.environ.get('SSHUTTLE_UI_BONJOUR') == '1':
++            try:
++                from sshuttle.bonjour import Browser
++                bonjour = Browser(mux, fw)
++            except Exception as e:
++                print('SSHUTTLE_UI_BONJOUR {"status":"unavailable"}', flush=True)
++                log('Bonjour discovery unavailable: %s' % e)
+         sdnotify.send(sdnotify.ready(), sdnotify.status('Connected'))
+ 
+     def onhostlist(hostlist):
+@@ -804,7 +814,15 @@
+ 
+     while 1:
+         check_ssh_alive()
+-        ssnet.runonce(handlers, mux)
++        ssnet.runonce(handlers, mux, 1 if bonjour else None)
++        if bonjour:
++            try:
++                bonjour.tick()
++            except Exception as e:
++                log('Bonjour discovery stopped: %s' % e)
++                bonjour.show('unavailable')
++                bonjour.close()
++                bonjour = None
+         if latency_control:
+             mux.check_fullness()
+ 
+--- a/ssnet.py
++++ b/ssnet.py
+@@ -682,7 +682,7 @@
+                        peername='%s:%d' % (ip, port))
+ 
+ 
+-def runonce(handlers, mux):
++def runonce(handlers, mux, timeout=None):
+     r = []
+     w = []
+     x = []
+@@ -696,7 +696,7 @@
+     debug2('Waiting: %d r=%r w=%r x=%r (fullness=%d/%d)'
+            % (len(handlers), _fds(r), _fds(w), _fds(x),
+                mux.fullness, mux.too_full))
+-    (r, w, x) = select.select(r, w, x)
++    (r, w, x) = select.select(r, w, x, timeout)
+     debug2('  Ready: %d r=%r w=%r x=%r'
+            % (len(handlers), _fds(r), _fds(w), _fds(x)))
+     ready = r + w + x
+--- a/server.py
++++ b/server.py
+@@ -302,7 +302,6 @@
+ 
+         debug1('latency control setting = %r' % latency_control)
+         if latency_buffer_size:
+-            import sshuttle.ssnet as ssnet
+             ssnet.LATENCY_BUFFER_SIZE = latency_buffer_size
+ 
+         # synchronization header
+@@ -363,6 +362,23 @@
+         mux.got_host_req = got_host_req
+ 
+         def new_channel(channel, data):
++            if data == b'shuttle-gatekeeper.services.v1':
++                # The discovery daemon checks the peer UID on this fixed Linux
++                # abstract socket. No Docker access or SSH forwarding is needed.
++                if sys.platform.startswith('linux'):
++                    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
++                    try:
++                        sock.setblocking(False)
++                        sock.connect(b'\0shuttle-gatekeeper.services.v1')
++                    except OSError:
++                        sock.close()
++                    else:
++                        stream = ssnet.SockWrapper(sock, sock, peername='Gatekeeper discovery')
++                        handlers.append(Proxy(MuxWrapper(mux, channel), stream))
++                        return
++                mux.send(channel, ssnet.CMD_TCP_EOF, b'')
++                mux.send(channel, ssnet.CMD_TCP_STOP_SENDING, b'')
++                return
+             (family, dstip, dstport) = data.decode("ASCII").split(',', 2)
+             family = int(family)
+             # AF_INET is the same constant on Linux and BSD but AF_INET6

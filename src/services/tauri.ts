@@ -14,6 +14,7 @@ import type { RuntimeEvent } from "@/types";
 export const isTauri = (): boolean =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+export const isMacDesktop = () => isTauri() && platform() === "macos";
 export const isWindowsDesktop = () => isTauri() && platform() === "windows";
 export const usesProfileSudo = () => !isTauri() || platform() === "linux";
 

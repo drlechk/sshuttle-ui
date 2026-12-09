@@ -11,6 +11,7 @@ import {
   Cable,
   LayoutDashboard,
   ListTree,
+  Network,
   ScrollText,
   Settings,
 } from "lucide-react";
@@ -23,6 +24,9 @@ const links = [
   { to: "/", icon: LayoutDashboard, label: "Dashboard" },
   ...(hasOpenConnect ? [{ to: "/openconnect", icon: Cable, label: "OpenConnect" }] : []),
   { to: "/profiles", icon: ListTree, label: "SSH Profiles" },
+  ...(!isTauri() || platform() === "macos"
+    ? [{ to: "/network-services", icon: Network, label: "Network Services" }]
+    : []),
   { to: "/logs", icon: ScrollText, label: "Logs" },
   { to: "/dns", icon: Globe, label: "DNS" },
   { to: "/diagnostics", icon: Activity, label: "Diagnostics" },
@@ -55,8 +59,7 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        "flex shrink-0 flex-col border-r border-ink-800 bg-ink-950/80 pb-4 transition-[width] duration-200 light:border-ink-200 light:bg-white",
-        isTauri() && platform() === "macos" ? "pt-11" : "pt-4",
+        "flex shrink-0 flex-col border-r border-ink-800 bg-ink-950/80 py-4 transition-[width] duration-200 light:border-ink-200 light:bg-white",
         collapsed ? "w-[72px]" : "w-56",
       )}
     >

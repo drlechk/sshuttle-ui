@@ -12,6 +12,7 @@ import { ShortcutsOverlay } from "@/components/ShortcutsOverlay";
 import { SkipToContent } from "@/components/SkipToContent";
 import { OpenConnectLogin } from "@/components/OpenConnectLogin";
 import { Sidebar } from "@/components/Sidebar";
+import { ReleaseNotice } from "@/components/ReleaseNotice";
 import { StatusBar } from "@/components/StatusBar";
 import { useOpenConnectStatus } from "@/hooks/useOpenConnectStatus";
 import { useBoot } from "@/hooks/useBoot";
@@ -75,6 +76,7 @@ export function AppShell() {
         <Sidebar />
         <main id="main-content" className="min-h-0 flex-1 overflow-auto">
           <div className="mx-auto max-w-6xl px-6 py-8">
+            <ReleaseNotice />
             <ErrorBoundary>
               <Outlet context={openConnect} />
             </ErrorBoundary>

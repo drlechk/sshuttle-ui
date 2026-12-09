@@ -68,7 +68,7 @@ fn main() {
         let item_address = |inner: &tauri::tray::TrayIcon| {
             inner.with_inner_tray_icon(|icon| {
                 let menu = icon.ns_status_item().unwrap().menu(MainThreadMarker::new().unwrap()).unwrap();
-                let item = menu.itemWithTitle(&NSString::from_str("Disconnect")).unwrap();
+                let item = menu.itemWithTitle(&NSString::from_str("Disconnect SSH profile")).unwrap();
                 objc2::rc::Retained::as_ptr(&item) as usize
             }).unwrap()
         };
@@ -81,7 +81,9 @@ fn main() {
         }
         tray.with_inner_tray_icon(|icon| {
             let menu = icon.ns_status_item().unwrap().menu(MainThreadMarker::new().unwrap()).unwrap();
-            let index = menu.indexOfItemWithTitle(&NSString::from_str("Disconnect"));
+            let vpn = menu.itemWithTitle(&NSString::from_str("Disconnect OpenConnect VPN")).unwrap();
+            assert!(!vpn.isEnabled(), "idle VPN must not be disconnectable with active SSH");
+            let index = menu.indexOfItemWithTitle(&NSString::from_str("Disconnect SSH profile"));
             assert!(index >= 0);
             menu.performActionForItemAtIndex(index);
         })?;

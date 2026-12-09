@@ -16,6 +16,7 @@ use tokio_util::sync::CancellationToken;
 use crate::error::{AppError, AppResult};
 
 use super::command::{SpawnContext, SshAuth, SshuttleConfig};
+use super::discovery::NetworkServices;
 use super::event::{ConnectionPhase, LogLevel, RuntimeEvent};
 use tauri_specta::Event as _;
 
@@ -34,7 +35,7 @@ async fn sudo_creds_cached() -> bool {
 
 /// Ask the same SSH client used by the tunnel to expand Host aliases, ports
 /// and Match rules. Only a direct transport can be excluded this way.
-async fn ssh_transport_exclusion(config: &SshuttleConfig) -> Option<String> {
+pub(crate) async fn effective_ssh_settings(config: &SshuttleConfig) -> Option<String> {
     let binary = super::resolver::find_in_known_dirs("ssh")?;
     let mut cmd = Command::new(binary);
     #[cfg(windows)]
@@ -60,7 +61,7 @@ async fn ssh_transport_exclusion(config: &SshuttleConfig) -> Option<String> {
     if !out.status.success() {
         return None;
     }
-    direct_transport(&String::from_utf8_lossy(&out.stdout))
+    String::from_utf8(out.stdout).ok()
 }
 
 fn direct_transport(settings: &str) -> Option<String> {
@@ -140,7 +141,11 @@ pub struct LaunchOptions {
 
 struct RunningProcess {
     child: Child,
+    #[cfg(target_os = "macos")]
+    _key_agent: Option<crate::ssh::passphrase::SessionAgent>,
+    discovery: Option<Arc<RwLock<NetworkServices>>>,
     linked_vpn: Option<uuid::Uuid>,
+    disconnect_vpn_on_stop: bool,
     cancel: CancellationToken,
     _readers: Vec<JoinHandle<()>>,
     /// Whether this session was launched via `sudo`. Drives whether
@@ -250,6 +255,9 @@ impl SshuttleManager {
         }
 
         let mut config = std::borrow::Cow::Borrowed(config);
+        #[cfg(target_os = "macos")]
+        let key_agent = crate::ssh::passphrase::prepare(&config, launch.interactive).await?;
+
         let linked_vpn = if let Some(id) = &config.vpn_endpoint_id {
             let ssh_sudo = launch.sudo && cfg!(target_os = "linux");
             let vpn = crate::commands::openconnect::ensure_connected(
@@ -273,10 +281,19 @@ impl SshuttleManager {
 
         // Upstream otherwise exempts the entire SSH host, including its web services.
         // Keep this derived rule out of stored profiles and exports.
-        if let Some(rule) = ssh_transport_exclusion(&config).await {
+        if let Some(rule) = effective_ssh_settings(&config)
+            .await
+            .as_deref()
+            .and_then(direct_transport)
+        {
             if !config.exclude_subnets.contains(&rule) {
                 config.to_mut().exclude_subnets.push(rule);
             }
+        }
+
+        #[cfg(target_os = "macos")]
+        if let Some(agent) = &key_agent {
+            agent.configure(config.to_mut());
         }
 
         let ctx = SpawnContext {
@@ -307,7 +324,12 @@ impl SshuttleManager {
         } else {
             cmd = Command::new(&bin);
         }
-        if cfg!(target_os = "macos") && super::resolver::bundled_bin_dir().is_some() {
+        let bundled_mac = cfg!(target_os = "macos") && super::resolver::bundled_bin_dir().is_some();
+        if bundled_mac {
+            cmd.env(
+                "SSHUTTLE_UI_BONJOUR",
+                if config.bonjour { "1" } else { "0" },
+            );
             cmd.env("SSHUTTLE_UI_FIREWALL_HELPER", std::env::current_exe()?);
             cmd.env_remove("SSHUTTLE_UI_FIREWALL_INTERACTIVE");
             if launch.interactive {
@@ -399,12 +421,15 @@ impl SshuttleManager {
 
         let (failure_reason, failure_reasons) = watch::channel(None);
         let stdout_error = failure_reason.clone();
+        let discovery = (bundled_mac && config.bonjour)
+            .then(|| Arc::new(RwLock::new(NetworkServices::Waiting)));
+        let stdout_discovery = discovery.clone();
         let mgr_out = self.clone();
         let cancel_out = cancel.clone();
         let h1 = tokio::spawn(async move {
             let reader = BufReader::new(stdout);
             mgr_out
-                .read_lines(reader, false, cancel_out, stdout_error)
+                .read_lines(reader, false, cancel_out, stdout_error, stdout_discovery)
                 .await;
         });
 
@@ -413,7 +438,7 @@ impl SshuttleManager {
         let h2 = tokio::spawn(async move {
             let reader = BufReader::new(stderr);
             mgr_err
-                .read_lines(reader, true, cancel_err, failure_reason)
+                .read_lines(reader, true, cancel_err, failure_reason, None)
                 .await;
         });
 
@@ -425,7 +450,11 @@ impl SshuttleManager {
             let mut guard = self.inner.lock().await;
             *guard = Some(RunningProcess {
                 child,
+                #[cfg(target_os = "macos")]
+                _key_agent: key_agent,
                 linked_vpn,
+                discovery,
+                disconnect_vpn_on_stop: config.disconnect_vpn_on_stop,
                 cancel,
                 _readers: vec![h1, h2],
                 #[cfg(unix)]
@@ -479,7 +508,25 @@ impl SshuttleManager {
         // need to re-acquire to clean up after the child exits.
         #[cfg(unix)]
         let used_sudo = running.sudo;
-        let linked_vpn = running.linked_vpn;
+        let linked_vpn = running.linked_vpn.filter(|_| {
+            if keep_vpn {
+                return false;
+            }
+            // Respect edits saved while connected. Ad-hoc or deleted profiles
+            // use their launch setting. The UUID still targets the original VPN.
+            let state = self.app.state::<Arc<crate::state::AppState>>();
+            self.state()
+                .profile_id
+                .and_then(|id| {
+                    crate::storage::profiles::ProfileRepo::new(&state.db)
+                        .find(&id)
+                        .ok()
+                        .flatten()
+                })
+                .map_or(running.disconnect_vpn_on_stop, |profile| {
+                    profile.config.disconnect_vpn_on_stop
+                })
+        });
         let history_id = running.history_id;
         #[cfg(unix)]
         let tracked_pids: Vec<u32> = running.tracked_pids.read().clone();
@@ -600,7 +647,7 @@ impl SshuttleManager {
         }
 
         let vpn_result = match linked_vpn {
-            Some(id) if !keep_vpn => {
+            Some(id) => {
                 self.app
                     .state::<crate::commands::openconnect::OpenConnect>()
                     .stop(&self.app, Some(id))
@@ -617,12 +664,26 @@ impl SshuttleManager {
         self.logs(limit)
     }
 
+    pub async fn network_services(&self) -> NetworkServices {
+        let guard = self.inner.lock().await;
+        match guard.as_ref() {
+            None => NetworkServices::Idle,
+            Some(process) => process
+                .discovery
+                .as_ref()
+                .map_or(NetworkServices::Disabled, |snapshot| {
+                    snapshot.read().clone()
+                }),
+        }
+    }
+
     async fn read_lines<R>(
         &self,
         reader: BufReader<R>,
         is_stderr: bool,
         cancel: CancellationToken,
         failure_reason: watch::Sender<Option<String>>,
+        discovery: Option<Arc<RwLock<NetworkServices>>>,
     ) where
         R: tokio::io::AsyncRead + Unpin,
     {
@@ -633,6 +694,15 @@ impl SshuttleManager {
                 line = lines.next_line() => {
                     match line {
                         Ok(Some(text)) => {
+                            if !is_stderr {
+                                if let Some(json) = text.strip_prefix("SSHUTTLE_UI_BONJOUR ") {
+                                    if let Some(snapshot) = &discovery {
+                                        *snapshot.write() = serde_json::from_str(json)
+                                            .unwrap_or(NetworkServices::Unavailable);
+                                    }
+                                    continue;
+                                }
+                            }
                             let level = if let Some(hint) = ssh_failure_reason(&text) {
                                 failure_reason.send_replace(Some(hint));
                                 LogLevel::Error
