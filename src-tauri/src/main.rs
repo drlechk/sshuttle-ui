@@ -23,5 +23,7 @@ fn main() {
     }
     #[cfg(target_os = "macos")]
     sshuttle_ui_lib::commands::sudo_macos::run_helper_if_requested();
+    #[cfg(unix)]
+    sshuttle_ui_lib::ssh::askpass::run_if_requested();
     sshuttle_ui_lib::run();
 }

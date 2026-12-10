@@ -427,9 +427,7 @@ export function ProfileForm({
               <>
                 <p className="text-xs text-ink-500">
                   Stored in the platform keychain (macOS Keychain, Linux Secret
-                  Service, Windows Credential Manager). The app uses{" "}
-                  <code className="font-mono text-brand-300">sshpass</code> to
-                  feed it to ssh non-interactively.
+                  Service, Windows Credential Manager). OpenSSH requests it when authenticating.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <input
@@ -459,10 +457,6 @@ export function ProfileForm({
                     </button>
                   )}
                 </div>
-                <p className="text-[11px] text-ink-500">
-                  The macOS app includes sshpass. On Debian or Ubuntu, install it with{" "}
-                  <code className="font-mono">apt install sshpass</code>.
-                </p>
               </>
             )}
           </div>
@@ -492,7 +486,7 @@ export function ProfileForm({
           </span>
           <textarea
             className="input min-h-[88px] font-mono text-xs"
-            placeholder={"ServerAliveInterval=30\nStrictHostKeyChecking=accept-new"}
+            placeholder={"ServerAliveInterval=30\nStrictHostKeyChecking=ask"}
             value={listToLines(cfg.extraSshOptions)}
             onChange={(e) =>
               updateCfg({ extraSshOptions: linesToList(e.target.value) })

@@ -1,3 +1,5 @@
+#[cfg(unix)]
+pub mod askpass;
 pub mod config;
 pub mod keys;
 #[cfg(target_os = "macos")]

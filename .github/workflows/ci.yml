@@ -166,6 +166,12 @@ jobs:
           } finally {
             if (!$ui.HasExited) { $ui.CloseMainWindow() | Out-Null }
           }
+      - name: Verify SSH host confirmation through the installed Windows app
+        shell: pwsh
+        run: |
+          python -m pip install --only-binary=:all: paramiko==4.0.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/check-windows-host-key.py "$env:ProgramFiles/sshuttle UI CI/sshuttle-ui.exe"
       - name: Check Windows profile launch arguments and private key permissions
         # The Rust lib-test executable needs the same common controls as
         # Tauri's desktop executable for TaskDialogIndirect to load.

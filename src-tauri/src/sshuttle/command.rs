@@ -4,16 +4,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, AppResult};
 
-/// Runtime context used to assemble the spawn arguments. Keeps the config
-/// itself pure (no I/O) while allowing the manager to inject runtime info
-/// like the resolved `sshpass` binary path for non-interactive password auth.
-#[derive(Debug, Clone, Default)]
-pub struct SpawnContext {
-    /// When `Some(...)` AND `auth == Password`, ssh is wrapped with
-    /// `sshpass -e` so it reads the password from the `SSHPASS` env var.
-    pub sshpass_bin: Option<PathBuf>,
-}
-
 /// All sshuttle / SSH options that map to CLI flags. A single struct keeps
 /// the persistence layer simple — every UI toggle lives in one place.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
@@ -214,12 +204,6 @@ impl SshuttleConfig {
     /// process. The first element is intentionally NOT the binary path so
     /// the manager can choose between `sshuttle` and `sudo sshuttle`.
     pub fn build_args(&self) -> Vec<String> {
-        self.build_args_with(&SpawnContext::default())
-    }
-
-    /// Like `build_args` but lets the caller inject runtime info such as
-    /// the resolved `sshpass` binary path for non-interactive password auth.
-    pub fn build_args_with(&self, ctx: &SpawnContext) -> Vec<String> {
         let mut args: Vec<String> = Vec::new();
 
         // -r user@host[:port]
@@ -240,16 +224,6 @@ impl SshuttleConfig {
         // exposed by sshuttle and pass them via --ssh-cmd "ssh ...".
         let mut ssh_cmd_parts: Vec<String> = Vec::new();
 
-        // sshpass wrapper goes BEFORE ssh when password auth + binary present.
-        // ssh inherits SSHPASS from the sshuttle process environment.
-        let using_sshpass = matches!(self.auth, SshAuth::Password) && ctx.sshpass_bin.is_some();
-        if using_sshpass {
-            let p = ctx.sshpass_bin.as_ref().unwrap();
-            ssh_cmd_parts.push(p.to_string_lossy().into_owned());
-            ssh_cmd_parts.push("-e".into());
-        }
-
-        let ssh_only_start = ssh_cmd_parts.len();
         let ssh = if cfg!(windows) {
             super::resolver::bundled_bin_dir()
                 .map(|dir| dir.join("ssh.exe").to_string_lossy().into_owned())
@@ -264,24 +238,9 @@ impl SshuttleConfig {
             ssh_cmd_parts.push("PreferredAuthentications=password".into());
             ssh_cmd_parts.push("-o".into());
             ssh_cmd_parts.push("PubkeyAuthentication=no".into());
-
-            // sshpass is fully non-interactive — a host-key prompt would
-            // hang the connection forever. Default to `accept-new` if the
-            // user hasn't already specified `StrictHostKeyChecking`.
-            if using_sshpass
-                && !self
-                    .extra_ssh_options
-                    .iter()
-                    .any(|o| o.trim_start().starts_with("StrictHostKeyChecking"))
-            {
-                ssh_cmd_parts.push("-o".into());
-                ssh_cmd_parts.push("StrictHostKeyChecking=accept-new".into());
-            }
         }
 
-        // Emit --ssh-cmd only if we have anything beyond a bare `ssh`.
-        let added_options = ssh_cmd_parts.len() > ssh_only_start + 1;
-        if using_sshpass || added_options || ssh.is_some() {
+        if ssh_cmd_parts.len() > 1 || ssh.is_some() {
             args.push("--ssh-cmd".into());
             args.push(shell_join(&ssh_cmd_parts));
         }
@@ -351,22 +310,12 @@ impl SshuttleConfig {
 
     /// Pretty preview of the command string (for the UI "command preview"
     /// panel). Quoting is best-effort and intended for display only.
-    /// When auth is `Password`, a synthetic `sshpass` token is shown so the
-    /// user understands the wrapping that will happen at runtime — the
-    /// actual password is read from `SSHPASS` (set on the child process)
-    /// and never appears in this string.
     pub fn preview_command(&self, sudo: bool) -> String {
-        let ctx = SpawnContext {
-            sshpass_bin: (!cfg!(windows) && matches!(self.auth, SshAuth::Password)).then(|| {
-                super::resolver::find_in_known_dirs("sshpass")
-                    .unwrap_or_else(|| PathBuf::from("sshpass"))
-            }),
-        };
         let bin = super::resolver::find_sshuttle().unwrap_or_else(|| PathBuf::from("sshuttle"));
         if cfg!(windows) {
             let args = std::iter::once(bin.to_string_lossy().into_owned())
                 .chain(super::resolver::engine_prefix())
-                .chain(self.build_args_with(&ctx));
+                .chain(self.build_args());
             return format!(
                 "& {}",
                 args.map(|arg| format!("'{}'", arg.replace('\'', "''")))
@@ -380,7 +329,7 @@ impl SshuttleConfig {
             String::new()
         };
         s.push_str(&shell_quote(&bin.to_string_lossy()));
-        for a in self.build_args_with(&ctx) {
+        for a in self.build_args() {
             s.push(' ');
             s.push_str(&shell_quote(&a));
         }
@@ -556,39 +505,13 @@ mod tests {
     }
 
     #[test]
-    fn password_auth_with_sshpass_wraps_ssh() {
+    fn password_auth_uses_openssh_host_key_policy() {
         let cfg = SshuttleConfig {
             host: "h".into(),
             auth: SshAuth::Password,
             ..Default::default()
         };
-        let ctx = SpawnContext {
-            sshpass_bin: Some(PathBuf::from("/opt/homebrew/bin/sshpass")),
-        };
-        let args = cfg.build_args_with(&ctx);
-
-        // Find --ssh-cmd argument
-        let i = args
-            .iter()
-            .position(|a| a == "--ssh-cmd")
-            .expect("ssh-cmd flag");
-        let ssh_cmd = &args[i + 1];
-        assert!(ssh_cmd.contains("/opt/homebrew/bin/sshpass"));
-        assert!(ssh_cmd.contains("-e"));
-        assert!(ssh_cmd.contains("ssh"));
-        assert!(ssh_cmd.contains("PreferredAuthentications=password"));
-        // accept-new is auto-injected to prevent hanging on host-key prompts
-        assert!(ssh_cmd.contains("StrictHostKeyChecking=accept-new"));
-    }
-
-    #[test]
-    fn password_auth_without_sshpass_emits_interactive_options() {
-        let cfg = SshuttleConfig {
-            host: "h".into(),
-            auth: SshAuth::Password,
-            ..Default::default()
-        };
-        let args = cfg.build_args(); // no SpawnContext = no sshpass
+        let args = cfg.build_args();
         let i = args
             .iter()
             .position(|a| a == "--ssh-cmd")
@@ -596,7 +519,6 @@ mod tests {
         let ssh_cmd = &args[i + 1];
         assert!(!ssh_cmd.contains("sshpass"));
         assert!(ssh_cmd.contains("PreferredAuthentications=password"));
-        // No accept-new injected when not using sshpass.
         assert!(!ssh_cmd.contains("StrictHostKeyChecking="));
     }
 
@@ -608,10 +530,7 @@ mod tests {
             extra_ssh_options: vec!["StrictHostKeyChecking=yes".into()],
             ..Default::default()
         };
-        let ctx = SpawnContext {
-            sshpass_bin: Some(PathBuf::from("sshpass")),
-        };
-        let args = cfg.build_args_with(&ctx);
+        let args = cfg.build_args();
         let i = args.iter().position(|a| a == "--ssh-cmd").unwrap();
         let ssh_cmd = &args[i + 1];
         assert!(ssh_cmd.contains("StrictHostKeyChecking=yes"));

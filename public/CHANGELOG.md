@@ -1,3 +1,8 @@
+## [1.6.1](https://github.com/drlechk/sshuttle-ui/compare/v1.6.0...v1.6.1) (2026-12-10)
+
+* Confirm a new SSH server’s fingerprint when connecting from the dashboard or tray on macOS and Linux. OpenSSH remembers the approved key in its configured known_hosts file. Windows uses its native Yes/No dialog.
+* When host verification fails, the connection history shows the SSH error. Password profiles on macOS and Linux now use the same host-key policy as other profiles.
+
 ## [1.6.0](https://github.com/drlechk/sshuttle-ui/compare/v1.5.0...v1.6.0) (2026-12-09)
 
 * Discover remote Bonjour services on macOS through a Gatekeeper connection. Open **Network Services** to see names, service types and connection addresses for the active SSH profile.

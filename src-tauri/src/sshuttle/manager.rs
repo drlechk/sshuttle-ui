@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::error::{AppError, AppResult};
 
-use super::command::{SpawnContext, SshAuth, SshuttleConfig};
+use super::command::{SshAuth, SshuttleConfig};
 use super::discovery::NetworkServices;
 use super::event::{ConnectionPhase, LogLevel, RuntimeEvent};
 use tauri_specta::Event as _;
@@ -143,6 +143,8 @@ struct RunningProcess {
     child: Child,
     #[cfg(target_os = "macos")]
     _key_agent: Option<crate::ssh::passphrase::SessionAgent>,
+    #[cfg(unix)]
+    _host_dialog: Option<crate::ssh::askpass::HostDialog>,
     discovery: Option<Arc<RwLock<NetworkServices>>>,
     linked_vpn: Option<uuid::Uuid>,
     disconnect_vpn_on_stop: bool,
@@ -230,22 +232,6 @@ impl SshuttleManager {
 
         let bin = super::resolver::find_sshuttle().ok_or(AppError::SshuttleMissing)?;
 
-        // Resolve sshpass when the profile uses password auth.
-        let sshpass_bin = if !cfg!(windows) && matches!(config.auth, SshAuth::Password) {
-            let p = super::resolver::find_in_known_dirs("sshpass").ok_or_else(|| {
-                AppError::Invalid(
-                    "sshpass not found. Install it for non-interactive password auth: \
-                     `brew install hudochenkov/sshpass/sshpass` (macOS) or \
-                     `apt install sshpass` (Debian/Ubuntu). Alternatively, switch the \
-                     profile to SSH key or agent auth."
-                        .into(),
-                )
-            })?;
-            Some(p)
-        } else {
-            None
-        };
-
         if matches!(config.auth, SshAuth::Password) && saved_password.is_none() {
             return Err(AppError::Invalid(
                 "no saved password for this profile. Save one from the profile editor \
@@ -281,11 +267,8 @@ impl SshuttleManager {
 
         // Upstream otherwise exempts the entire SSH host, including its web services.
         // Keep this derived rule out of stored profiles and exports.
-        if let Some(rule) = effective_ssh_settings(&config)
-            .await
-            .as_deref()
-            .and_then(direct_transport)
-        {
+        let ssh_settings = effective_ssh_settings(&config).await;
+        if let Some(rule) = ssh_settings.as_deref().and_then(direct_transport) {
             if !config.exclude_subnets.contains(&rule) {
                 config.to_mut().exclude_subnets.push(rule);
             }
@@ -295,10 +278,6 @@ impl SshuttleManager {
         if let Some(agent) = &key_agent {
             agent.configure(config.to_mut());
         }
-
-        let ctx = SpawnContext {
-            sshpass_bin: sshpass_bin.clone(),
-        };
 
         let sudo = launch.sudo && cfg!(unix) && !cfg!(target_os = "macos");
         let mut cmd: Command;
@@ -336,6 +315,14 @@ impl SshuttleManager {
                 cmd.env("SSHUTTLE_UI_FIREWALL_INTERACTIVE", "1");
             }
         }
+        #[cfg(unix)]
+        let host_dialog = crate::ssh::askpass::configure(
+            &mut cmd,
+            &self.app,
+            launch.interactive,
+            ssh_settings.as_deref(),
+            matches!(config.auth, SshAuth::Password),
+        )?;
         #[cfg(windows)]
         {
             cmd.creation_flags(0x08000000) // CREATE_NO_WINDOW
@@ -350,9 +337,9 @@ impl SshuttleManager {
                 .env_remove("SSHUTTLE_ARGS");
         }
         cmd.args(super::resolver::engine_prefix())
-            .args(config.build_args_with(&ctx))
-            // Augment PATH so sshuttle's own child invocations (ssh, python3,
-            // sshpass) resolve correctly even when the .app inherits a bare
+            .args(config.build_args())
+            // Augment PATH so sshuttle's own child invocations (ssh, python3)
+            // resolve correctly even when the .app inherits a bare
             // PATH from the macOS Finder / Dock.
             .env("PATH", super::resolver::extended_path())
             .stdout(Stdio::piped())
@@ -365,7 +352,8 @@ impl SshuttleManager {
             .env("SSHUTTLE_UI_WATCH_STDIN", "1");
 
         // Pass the password via env so it never appears in argv or in any
-        // log line. `sshpass -e` reads exactly this var.
+        // log line. The SSH askpass helper reads it for password authentication.
+        cmd.env_remove("SSHPASS");
         if let Some(pwd) = saved_password {
             cmd.env("SSHPASS", pwd);
         }
@@ -452,6 +440,8 @@ impl SshuttleManager {
                 child,
                 #[cfg(target_os = "macos")]
                 _key_agent: key_agent,
+                #[cfg(unix)]
+                _host_dialog: host_dialog,
                 linked_vpn,
                 discovery,
                 disconnect_vpn_on_stop: config.disconnect_vpn_on_stop,
@@ -955,6 +945,9 @@ fn key_permission_hint(line: &str) -> Option<String> {
 fn ssh_failure_reason(line: &str) -> Option<String> {
     if line.starts_with("ssh: connect to host ") || line.starts_with("ssh.exe: connect to host ") {
         return Some(line.to_owned());
+    }
+    if line.trim().ends_with("Host key verification failed.") {
+        return Some("SSH host key verification failed. Check the server fingerprint and the SSH profile’s known_hosts settings.".into());
     }
     key_permission_hint(line)
 }
