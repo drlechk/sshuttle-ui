@@ -1,4 +1,4 @@
-# OC Shuttle UI
+# OC sshuttle UI
 
 The **OpenConnect** sidebar entry connects to a Cisco AnyConnect gateway using its password and optional second factor. The macOS application and Windows x64 installer include OpenConnect 9.21 and its routing script. Windows also includes Wintun and requests UAC approval when connecting. Linux uses your distribution's OpenConnect and vpnc-script packages. With an AppImage on Debian or Ubuntu, install them with `sudo apt install openconnect vpnc-scripts sshuttle`. The tray shows the VPN state and the version reported by the selected executable. **About** shows the local paths and SHA-256 checksums for OpenConnect and the sshuttle launcher, plus the bundled Python interpreter where present. The linked release page provides `runtime-SHA256SUMS.txt` for newly packaged macOS and Windows releases. Match your installer, architecture and file path. For system-installed tools, use the corresponding package from your package provider.
 

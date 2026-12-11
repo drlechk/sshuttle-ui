@@ -19,7 +19,7 @@
     Delete "${DRIVER_PATH}.incoming"
     Goto driver_done
   driver_failed:
-    MessageBox MB_RETRYCANCEL|MB_ICONSTOP "Setup could not install WinDivert64.sys. Disconnect the tunnel, quit sshuttle UI from the tray, and retry. If the file is still in use, cancel setup, restart Windows, and run setup again." /SD IDCANCEL IDRETRY driver_retry
+    MessageBox MB_RETRYCANCEL|MB_ICONSTOP "Setup could not install WinDivert64.sys. Disconnect the tunnel, quit ${PRODUCTNAME} from the tray, and retry. If the file is still in use, cancel setup, restart Windows, and run setup again." /SD IDCANCEL IDRETRY driver_retry
     SetErrorLevel 1
     Abort
   driver_done:

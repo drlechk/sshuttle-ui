@@ -331,7 +331,7 @@ pub(super) fn executable() -> AppResult<PathBuf> {
             return Ok(path);
         }
         return Err(AppError::Other(
-            "The bundled OpenConnect runtime is missing. Reinstall OC Shuttle UI.".into(),
+            "The bundled OpenConnect runtime is missing. Reinstall OC sshuttle UI.".into(),
         ));
     }
     // Never use PATH or the working directory to select a privileged executable.
@@ -672,7 +672,7 @@ pub fn oc_reply(
 
 fn open_tray_login(app: &AppHandle, label: &str) -> AppResult<()> {
     let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
-        .title("OC Shuttle UI · VPN login")
+        .title("OC sshuttle UI · VPN login")
         .inner_size(460.0, 440.0)
         .center()
         .visible(false)
@@ -782,7 +782,7 @@ pub async fn ensure_connected(
     let runtime = app.state::<OpenConnect>();
     if cfg!(standard_edition) {
         return Err(AppError::Invalid(
-            "This profile requires OC Shuttle UI to connect its VPN.".into(),
+            "This profile requires OC sshuttle UI to connect its VPN.".into(),
         ));
     }
     let observed = runtime.status.subscribe();

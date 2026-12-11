@@ -257,7 +257,7 @@ export function ProfileForm({
       )}
       {!hasOpenConnect && cfg.vpnEndpointId && (
         <section className="card space-y-3">
-          <p className="text-sm">This profile requires OC Shuttle UI to connect its VPN before SSH.</p>
+          <p className="text-sm">This profile requires OC sshuttle UI to connect its VPN before SSH.</p>
           <button type="button" className="btn-secondary" onClick={() => updateCfg({ vpnEndpointId: null })}>
             Remove VPN link
           </button>

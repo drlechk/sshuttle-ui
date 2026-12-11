@@ -88,13 +88,13 @@ fn account_password_prompt(prompt: &str) -> bool {
         || std::env::var("USER").is_ok_and(|user| prompt == format!("[sudo] password for {user}:"))
 }
 
-// Only the prompt and button choice mode are arguments. The hidden response
+// The prompt, button choice mode, and title are arguments. The hidden response
 // comes back on a private stdout pipe. Preserve whitespace in passwords.
 const DIALOG: &str = r#"on run argv
     set choices to {"Cancel", "Continue"}
     if item 2 of argv is "password" then set choices to {"Cancel", "Remember Password", "Continue"}
     try
-        set reply to display dialog (item 1 of argv) with title "sshuttle UI · Administrator authentication" default answer "" with hidden answer buttons choices default button "Continue" cancel button "Cancel"
+        set reply to display dialog (item 1 of argv) with title (item 3 of argv) default answer "" with hidden answer buttons choices default button "Continue" cancel button "Cancel"
         return (button returned of reply) & linefeed & (text returned of reply)
     on error number -128
         return "Cancel"
@@ -114,6 +114,7 @@ async fn ask_user(prompt: &str, password: bool) -> AppResult<Option<Reply>> {
             "--",
             prompt,
             if password { "password" } else { "challenge" },
+            &format!("{} · Administrator authentication", crate::PRODUCT_NAME),
         ])
         .stdin(Stdio::null())
         .kill_on_drop(true)

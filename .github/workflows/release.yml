@@ -94,7 +94,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          for vol in "/Volumes/sshuttle UI" "/Volumes/sshuttle-ui" "/Volumes/OC Shuttle UI"; do
+          for vol in "/Volumes/sshuttle UI" "/Volumes/sshuttle-ui" "/Volumes/OC Shuttle UI" "/Volumes/OC sshuttle UI"; do
             hdiutil detach "$vol" 2>/dev/null || true
           done
           rm -rf "$RUNNER_TEMP/tauri-dmg-"* 2>/dev/null || true

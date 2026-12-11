@@ -14,6 +14,7 @@ fn main() {
             std::process::Command::new(dir.join("python.exe"))
                 .args(["-IB"])
                 .arg(dir.join("askpass.py"))
+                .arg(sshuttle_ui_lib::PRODUCT_NAME)
                 .arg(prompt)
                 .creation_flags(0x08000000)
                 .status()

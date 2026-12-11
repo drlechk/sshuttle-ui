@@ -26,10 +26,11 @@ def respond_to_dialog(client, fingerprint, button):
     ui = ctypes.windll.user32
     ui.FindWindowExW.argtypes = [w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR]
     ui.FindWindowExW.restype = w.HWND
+    product_name = "sshuttle UI" if os.environ.get("VITE_SHUTTLE_EDITION") == "standard" else "OC sshuttle UI"
     for _ in range(200):
         if client.poll() is not None:
             raise RuntimeError(client.stderr.read().decode(errors="replace"))
-        dialog = ui.FindWindowExW(None, None, "#32770", "sshuttle UI · SSH host verification")
+        dialog = ui.FindWindowExW(None, None, "#32770", f"{product_name} · SSH host verification")
         if dialog:
             label = None
             while label := ui.FindWindowExW(dialog, label, "Static", None):

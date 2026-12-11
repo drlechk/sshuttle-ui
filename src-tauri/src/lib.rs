@@ -3,6 +3,12 @@
     windows_subsystem = "windows"
 )]
 
+pub const PRODUCT_NAME: &str = if cfg!(standard_edition) {
+    "sshuttle UI"
+} else {
+    "OC sshuttle UI"
+};
+
 pub mod audit;
 pub mod automation;
 pub mod bindings_export;

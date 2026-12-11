@@ -7,6 +7,7 @@ use tauri::{AppHandle, Manager, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 
 use crate::error::{AppError, AppResult};
+use crate::PRODUCT_NAME;
 
 const KEEP_RUNNING: &str = "Keep running in tray";
 const QUIT: &str = "Quit and disconnect";
@@ -75,7 +76,7 @@ pub fn install(app: &AppHandle) -> AppResult<()> {
 
         let (message, buttons) = if app.tray_by_id(super::tray::TRAY_ID).is_some() {
             (
-                "Keep sshuttle UI and any active tunnel running in the background, or disconnect and quit?",
+                format!("Keep {PRODUCT_NAME} and any active tunnel running in the background, or disconnect and quit?"),
                 MessageDialogButtons::YesNoCancelCustom(
                     KEEP_RUNNING.into(),
                     QUIT.into(),
@@ -84,7 +85,7 @@ pub fn install(app: &AppHandle) -> AppResult<()> {
             )
         } else {
             (
-                "The system tray is unavailable. Disconnect any active tunnel and quit sshuttle UI?",
+                format!("The system tray is unavailable. Disconnect any active tunnel and quit {PRODUCT_NAME}?"),
                 MessageDialogButtons::OkCancelCustom(QUIT.into(), CANCEL.into()),
             )
         };
@@ -92,7 +93,7 @@ pub fn install(app: &AppHandle) -> AppResult<()> {
         let dialog_open = dialog_open.clone();
         app.dialog()
             .message(message)
-            .title("Close sshuttle UI?")
+            .title(format!("Close {PRODUCT_NAME}?"))
             .parent(&parent)
             .buttons(buttons)
             .show_with_result(move |result| {

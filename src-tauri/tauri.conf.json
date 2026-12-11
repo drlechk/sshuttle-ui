@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "OC Shuttle UI",
+  "productName": "OC sshuttle UI",
   "version": "1.6.1",
   "identifier": "io.sshuttle.ui",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "OC Shuttle UI",
+        "title": "OC sshuttle UI",
         "width": 1180,
         "height": 760,
         "minWidth": 900,

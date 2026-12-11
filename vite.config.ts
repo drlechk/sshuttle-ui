@@ -10,7 +10,7 @@ export default defineConfig(() => ({
     name: "edition-title",
     transformIndexHtml(html) {
       return process.env.VITE_SHUTTLE_EDITION === "standard"
-        ? html.replace("OC Shuttle UI", "sshuttle UI").replace('href="/icon.svg"', 'href="/standard-icon.svg"')
+        ? html.replace("OC sshuttle UI", "sshuttle UI").replace('href="/icon.svg"', 'href="/standard-icon.svg"')
         : html;
     },
   }],

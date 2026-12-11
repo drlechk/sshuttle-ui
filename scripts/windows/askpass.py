@@ -11,11 +11,11 @@ class CredentialDialog(ctypes.Structure):
                 ("hbmBanner", w.HANDLE)]
 
 
-def answer(prompt):
+def answer(product_name, prompt):
     interactive = os.environ.get("SSHUTTLE_UI_INTERACTIVE") == "1"
     if os.environ.get("SSH_ASKPASS_PROMPT") == "confirm" or "(yes/no" in prompt:
         if interactive and ctypes.windll.user32.MessageBoxW(
-                None, prompt, "sshuttle UI · SSH host verification", 0x124) == 6:
+                None, prompt, f"{product_name} · SSH host verification", 0x124) == 6:
             return "yes"
         return None
     if prompt.strip().lower().endswith("password:") and os.environ.get("SSHPASS"):
@@ -25,14 +25,14 @@ def answer(prompt):
     dialog = CredentialDialog()
     dialog.cbSize = ctypes.sizeof(dialog)
     dialog.pszMessageText = prompt
-    dialog.pszCaptionText = "sshuttle UI · SSH authentication"
+    dialog.pszCaptionText = f"{product_name} · SSH authentication"
     user = ctypes.create_unicode_buffer(os.environ.get("USERNAME", "SSH"), 514)
     secret = ctypes.create_unicode_buffer(256)
     save = w.BOOL(False)
     try:
         # Generic, always prompt, do not persist, keep the username fixed.
         rc = ctypes.windll.credui.CredUIPromptForCredentialsW(
-            ctypes.byref(dialog), "sshuttle UI", None, 0, user, len(user), secret,
+            ctypes.byref(dialog), product_name, None, 0, user, len(user), secret,
             len(secret), ctypes.byref(save), 0x40000 | 0x80 | 0x2 | 0x100000)
         return secret.value if rc == 0 else None
     finally:
@@ -40,7 +40,7 @@ def answer(prompt):
 
 
 if __name__ == "__main__":
-    result = answer(sys.argv[1])
+    result = answer(sys.argv[1], sys.argv[2])
     if result is None or any(c in result for c in "\r\n\0"):
         sys.exit(1)
     sys.stdout.buffer.write(result.encode("utf-8") + b"\n")

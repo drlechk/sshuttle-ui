@@ -7,7 +7,7 @@ https://github.com/sshuttle/sshuttle
 https://sourceforge.net/projects/sshpass/
 https://github.com/astral-sh/python-build-standalone
 
-OC Shuttle UI includes OpenConnect 9.21 (LGPL-2.1-or-later), OpenSSL 3.5.10
+OC sshuttle UI includes OpenConnect 9.21 (LGPL-2.1-or-later), OpenSSL 3.5.10
 (Apache-2.0) and vpnc-script (GPL-2.0-or-later). Build inputs and checksums
 are recorded in scripts/prepare-macos-engine.py. The app supplies vpnc-script
 with --script when starting the bundled OpenConnect executable.

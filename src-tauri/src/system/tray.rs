@@ -7,6 +7,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager};
 
 use crate::error::{AppError, AppResult};
+use crate::PRODUCT_NAME;
 
 use super::{icon_overlay, window_guard::open_dashboard};
 
@@ -337,7 +338,11 @@ fn menu_rows(state: &TrayState) -> Vec<Row> {
     rows.push(Row::item("tray://show", "Open dashboard", true));
     rows.push(Row::item("tray://settings", "Open settings", true));
     rows.push(Row::separator("quit-separator"));
-    rows.push(Row::item("tray://quit", "Quit sshuttle UI", true));
+    rows.push(Row::item(
+        "tray://quit",
+        format!("Quit {PRODUCT_NAME}"),
+        true,
+    ));
     rows
 }
 
@@ -376,7 +381,7 @@ fn format_stats(state: &TrayState) -> String {
 fn format_tooltip(state: &TrayState) -> String {
     if state.phase == "connected" {
         format!(
-            "sshuttle UI · {}\n↓ {}  ↑ {}",
+            "{PRODUCT_NAME} · {}\n↓ {}  ↑ {}",
             state.active_profile_name.as_deref().unwrap_or("connected"),
             state
                 .bytes_in
@@ -389,7 +394,7 @@ fn format_tooltip(state: &TrayState) -> String {
         )
     } else {
         format!(
-            "sshuttle UI · {}",
+            "{PRODUCT_NAME} · {}",
             if state.phase.is_empty() {
                 "idle"
             } else {

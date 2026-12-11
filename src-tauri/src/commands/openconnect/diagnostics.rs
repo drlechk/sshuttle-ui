@@ -183,7 +183,7 @@ mod tests {
     #[test]
     fn scans_exact_image_name_with_spaces() {
         assert_eq!(
-            process_pid(" 412 /Applications/OC Shuttle UI.app/bin/openconnect"),
+            process_pid(" 412 /Applications/OC sshuttle UI.app/bin/openconnect"),
             Some(412)
         );
         assert_eq!(process_pid(" 414 openconnect"), Some(414));
